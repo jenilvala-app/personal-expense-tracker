@@ -42,25 +42,35 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
-import dev.irisui.effects.TouchDragAxes
 import dev.irisui.content.IrisCard
+import dev.irisui.content.IrisListItem
 import dev.irisui.core.IrisEasing
 import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.core.OverlayPortal
+import dev.irisui.effects.GlassDefaults
 import dev.irisui.effects.IrisHaptic
+import dev.irisui.effects.TouchDragAxes
 import dev.irisui.effects.buttonRim
+import dev.irisui.effects.glass
 import dev.irisui.effects.irisClickable
 import dev.irisui.effects.persistentGlow
 import dev.irisui.effects.touchGlow
 import dev.irisui.effects.touchMotion
+import com.jenil.expensetracker.domain.DateFormatting
+import com.jenil.expensetracker.domain.ExpenseTransaction
+import com.jenil.expensetracker.domain.TransactionType
+import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import com.jenil.expensetracker.ui.theme.LocalReducedMotion
+import com.jenil.expensetracker.ui.theme.TransactionVisuals
 
 /**
  * Pure monochrome primary pill button using ColorOS 17 Iris physics.
@@ -397,6 +407,114 @@ fun TabLargeTitle(
                 Modifier.padding(top = 6.dp).then(titleDrag),
                 style = IrisTheme.typography.subtitleSmall,
                 color = IrisTheme.colors.contentSecondary,
+            )
+        }
+    }
+}
+
+/**
+ * Reusable ledger row for Home (and History in Phase 4).
+ * Uses matte `IrisListItem` (no drag claiming) with a colorful semantic icon badge.
+ */
+@Composable
+fun TransactionRow(
+    entry: ExpenseTransaction,
+    categoryNames: Map<String, String>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IrisTheme.colors
+    val iconTint = TransactionVisuals.tintFor(entry)
+    val amountColor = when (entry.type) {
+        TransactionType.CREDIT -> ExpenseSemanticColors.Income
+        TransactionType.DEBIT -> colors.content
+        TransactionType.TRANSFER, TransactionType.OPENING -> colors.contentSecondary
+    }
+    val subtitle = buildString {
+        append(TransactionVisuals.displayAccountLabel(entry))
+        if (entry.type == TransactionType.DEBIT && !entry.note.isNullOrBlank()) {
+            val cat = categoryNames[entry.categoryId]
+            if (!cat.isNullOrBlank()) append(" · $cat")
+        }
+        append(" · ")
+        append(DateFormatting.formatEntryTimestamp(entry.dateTimeMillis))
+    }
+
+    IrisListItem(
+        headline = TransactionVisuals.displayTitle(entry, categoryNames),
+        supporting = subtitle,
+        modifier = modifier,
+        leading = {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(IrisTheme.shapes.small)
+                    .background(iconTint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                IrisIcon(TransactionVisuals.iconFor(entry), null, tint = iconTint, size = 19.dp)
+            }
+        },
+        trailing = {
+            IrisText(
+                text = TransactionVisuals.displayAmount(entry),
+                style = IrisTheme.typography.label.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = amountColor,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+            )
+        },
+        onClick = onClick,
+    )
+}
+
+/**
+ * Floating Liquid Glass capsule shown briefly after deleting an entry so the user can Undo.
+ */
+@Composable
+fun UndoToastPill(
+    message: String,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IrisTheme.colors
+    val reducedMotion = LocalReducedMotion.current
+    val shape = IrisTheme.shapes.pill
+    val motionMod = if (reducedMotion) Modifier else Modifier.touchMotion(shape = shape, highlightAlpha = 0f)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .glass(shape, GlassDefaults.bottomBar())
+            .clip(shape)
+            .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IrisText(
+            text = message,
+            modifier = Modifier.weight(1f),
+            style = IrisTheme.typography.bodySmall,
+            color = colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier
+                .then(motionMod)
+                .clip(shape)
+                .background(colors.accent)
+                .irisClickable(onUndo, haptic = IrisHaptic.Tap)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            IrisText(
+                text = "Undo",
+                style = IrisTheme.typography.chip,
+                color = colors.onAccent,
             )
         }
     }

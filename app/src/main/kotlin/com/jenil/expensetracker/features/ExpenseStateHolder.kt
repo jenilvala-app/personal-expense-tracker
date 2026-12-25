@@ -1,0 +1,239 @@
+package com.jenil.expensetracker.features
+
+import com.jenil.expensetracker.data.ExpenseRepository
+import com.jenil.expensetracker.data.UserPreferences
+import com.jenil.expensetracker.domain.AccountType
+import com.jenil.expensetracker.domain.BalanceSummary
+import com.jenil.expensetracker.domain.Category
+import com.jenil.expensetracker.domain.ExpenseTransaction
+import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.domain.TransactionType
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+/** Snapshot of state consumed by Home, First Setup, and Add/Edit screens. */
+data class ExpenseUiState(
+    val setupCompleted: Boolean = false,
+    val lastUsedAccount: AccountType = AccountType.UPI,
+    val balances: BalanceSummary = BalanceSummary(0L, 0L, 0L, 0L, 0L),
+    val spentTodayPaise: Long = 0L,
+    val transactions: List<ExpenseTransaction> = emptyList(),
+    val recentTransactions: List<ExpenseTransaction> = emptyList(),
+    val categories: List<Category> = emptyList(),
+    val undoDeletedId: String? = null,
+    val undoMessage: String? = null,
+)
+
+/** Outcome of attempting to save a transaction entry. */
+sealed interface SaveEntryResult {
+    data class Saved(val entry: ExpenseTransaction) : SaveEntryResult
+    data class Error(val message: String) : SaveEntryResult
+    data class ConfirmNegative(
+        val account: AccountType,
+        val resultingBalancePaise: Long,
+    ) : SaveEntryResult
+}
+
+/**
+ * Pure Kotlin state controller for Phase 3 (no Compose imports, fully JVM-testable).
+ * UI observes [state] updates via Compose `mutableStateOf` wrapper in `AppShell`.
+ */
+class ExpenseController(
+    private val repository: ExpenseRepository,
+    private val preferences: UserPreferences,
+    private val zoneProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val todayProvider: () -> LocalDate = { LocalDate.now(zoneProvider()) },
+    private val nowMillisProvider: () -> Long = { System.currentTimeMillis() },
+) {
+    var state: ExpenseUiState = buildState(undoDeletedId = null, undoMessage = null)
+        private set
+
+    fun refresh() {
+        state = buildState(
+            undoDeletedId = state.undoDeletedId,
+            undoMessage = state.undoMessage,
+        )
+    }
+
+    /**
+     * Saves opening UPI and Cash balances (blank counts as ₹0.00) and marks setup completed.
+     * Returns an error message on invalid input, or `null` on success.
+     */
+    fun completeFirstSetup(upiRaw: String, cashRaw: String): String? {
+        val upiPaise = parseOptionalOpening(upiRaw)
+            ?: return "Enter a valid UPI balance (for example 1000 or 1000.50)."
+        val cashPaise = parseOptionalOpening(cashRaw)
+            ?: return "Enter a valid Cash balance (for example 500 or 500.50)."
+
+        val now = nowMillisProvider()
+        repository.addTransaction(
+            type = TransactionType.OPENING,
+            amountPaise = upiPaise,
+            account = AccountType.UPI,
+            dateTimeMillis = now,
+        )
+        repository.addTransaction(
+            type = TransactionType.OPENING,
+            amountPaise = cashPaise,
+            account = AccountType.CASH,
+            dateTimeMillis = now,
+        )
+        preferences.setSetupCompleted(true)
+        state = buildState(undoDeletedId = null, undoMessage = null)
+        return null
+    }
+
+    fun getEntryById(id: String): ExpenseTransaction? = repository.getTransactionById(id)
+
+    /**
+     * Validates and saves a new or edited transaction.
+     * Returns [SaveEntryResult.ConfirmNegative] if the entry would make the source account go below
+     * zero and [allowNegative] is false; the user can still choose to save anyway.
+     */
+    fun saveEntry(
+        editingId: String?,
+        type: TransactionType,
+        amountRaw: String,
+        account: AccountType,
+        toAccount: AccountType?,
+        categoryId: String?,
+        note: String,
+        dateTimeMillis: Long,
+        allowNegative: Boolean = false,
+    ): SaveEntryResult {
+        val amountPaise = MoneyRules.parseRupeesToPaise(amountRaw)
+            ?: return SaveEntryResult.Error("Enter a valid amount (up to 2 decimal places).")
+
+        if (type == TransactionType.OPENING) {
+            if (amountPaise < 0L) return SaveEntryResult.Error("Opening balance cannot be negative.")
+        } else if (amountPaise <= 0L) {
+            return SaveEntryResult.Error("Amount must be more than ₹0.00.")
+        }
+
+        val resolvedToAccount = if (type == TransactionType.TRANSFER) {
+            toAccount ?: return SaveEntryResult.Error("Choose a destination account.")
+        } else {
+            null
+        }
+        if (type == TransactionType.TRANSFER && resolvedToAccount == account) {
+            return SaveEntryResult.Error("Transfer accounts must be different.")
+        }
+        val resolvedCategoryId = if (type == TransactionType.DEBIT) {
+            categoryId?.takeIf { it.isNotBlank() }
+                ?: return SaveEntryResult.Error("Pick a category for this spend.")
+        } else {
+            null
+        }
+
+        val allActive = repository.listTransactions(includeDeleted = false)
+        val candidateId = editingId ?: UUID.randomUUID().toString()
+        val now = nowMillisProvider()
+        val candidate = ExpenseTransaction(
+            id = candidateId,
+            type = type,
+            amountPaise = amountPaise,
+            account = account,
+            toAccount = resolvedToAccount,
+            categoryId = resolvedCategoryId,
+            note = note.trim().takeIf { it.isNotEmpty() },
+            dateTimeMillis = dateTimeMillis,
+            createdAtMillis = now,
+            updatedAtMillis = now,
+            deleted = false,
+        )
+
+        if (!allowNegative && (type == TransactionType.DEBIT || type == TransactionType.TRANSFER)) {
+            if (MoneyRules.wouldMakeAccountNegative(allActive, candidate)) {
+                val updatedList = allActive.filterNot { it.id == candidate.id } + candidate
+                val nextBalance = MoneyRules.calculateAccountBalancePaise(updatedList, account)
+                return SaveEntryResult.ConfirmNegative(
+                    account = account,
+                    resultingBalancePaise = nextBalance,
+                )
+            }
+        }
+
+        val saved = if (editingId == null) {
+            repository.addTransaction(
+                id = candidateId,
+                type = type,
+                amountPaise = amountPaise,
+                account = account,
+                toAccount = resolvedToAccount,
+                categoryId = resolvedCategoryId,
+                note = note,
+                dateTimeMillis = dateTimeMillis,
+            )
+        } else {
+            repository.updateTransaction(
+                id = editingId,
+                type = type,
+                amountPaise = amountPaise,
+                account = account,
+                toAccount = resolvedToAccount,
+                categoryId = resolvedCategoryId,
+                note = note,
+                dateTimeMillis = dateTimeMillis,
+            )
+        }
+
+        if (type != TransactionType.OPENING) {
+            preferences.setLastUsedAccount(account)
+        }
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return SaveEntryResult.Saved(saved)
+    }
+
+    fun deleteEntry(id: String) {
+        val deleted = repository.deleteTransaction(id) ?: return
+        val label = deleted.note?.takeIf { it.isNotBlank() }
+            ?: "Entry (${MoneyRules.formatInr(deleted.amountPaise)})"
+        state = buildState(
+            undoDeletedId = deleted.id,
+            undoMessage = "Deleted $label",
+        )
+    }
+
+    fun undoLastDelete() {
+        val id = state.undoDeletedId ?: return
+        repository.restoreTransaction(id)
+        state = buildState(undoDeletedId = null, undoMessage = null)
+    }
+
+    fun dismissUndo() {
+        if (state.undoDeletedId != null) {
+            state = state.copy(undoDeletedId = null, undoMessage = null)
+        }
+    }
+
+    private fun parseOptionalOpening(raw: String): Long? {
+        if (raw.trim().isEmpty()) return 0L
+        return MoneyRules.parseRupeesToPaise(raw)
+    }
+
+    private fun buildState(undoDeletedId: String?, undoMessage: String?): ExpenseUiState {
+        val transactions = repository.listTransactions(includeDeleted = false)
+        val categories = repository.listCategories(includeDeleted = false)
+        val balances = MoneyRules.calculateBalanceSummary(transactions)
+        val todayRange = MoneyRules.dayRange(todayProvider(), zoneProvider())
+        val spentToday = MoneyRules.filterByRange(transactions, todayRange)
+            .filter { it.type == TransactionType.DEBIT }
+            .sumOf { it.amountPaise }
+        return ExpenseUiState(
+            setupCompleted = preferences.isSetupCompleted(),
+            lastUsedAccount = preferences.getLastUsedAccount(),
+            balances = balances,
+            spentTodayPaise = spentToday,
+            transactions = transactions,
+            recentTransactions = transactions.take(RECENT_LIMIT),
+            categories = categories,
+            undoDeletedId = undoDeletedId,
+            undoMessage = undoMessage,
+        )
+    }
+
+    private companion object {
+        const val RECENT_LIMIT = 10
+    }
+}

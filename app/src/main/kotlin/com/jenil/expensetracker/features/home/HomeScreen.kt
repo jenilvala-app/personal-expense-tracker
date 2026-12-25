@@ -1,34 +1,58 @@
 package com.jenil.expensetracker.features.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.jenil.expensetracker.ui.components.PlaceholderCard
+import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.features.ExpenseUiState
 import com.jenil.expensetracker.ui.components.TabLargeTitle
+import com.jenil.expensetracker.ui.components.TransactionRow
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import dev.irisui.content.IrisCard
+import dev.irisui.content.IrisGroupedList
 import dev.irisui.content.IrisSectionHeader
+import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 
-/** Screen 3: Home — UPI, Cash, total balance, spent today, recent entries (wired in Phase 3). */
+/** Screen 3: Home — UPI, Cash, total balance, spent today, recent entries. */
 @Composable
 fun HomeScreen(
+    uiState: ExpenseUiState,
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
     onOpenAddEntry: () -> Unit,
+    onEditEntry: (String) -> Unit,
 ) {
     val colors = IrisTheme.colors
+    val categoryNames = remember(uiState.categories) {
+        uiState.categories.associate { it.id to it.name }
+    }
+    val totalColor = if (uiState.balances.totalBalancePaise < 0L) colors.destructive else colors.content
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -43,8 +67,22 @@ fun HomeScreen(
         }
         item {
             IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                IrisText("Total balance", style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
-                IrisText("—", style = IrisTheme.typography.numeric)
+                IrisText(
+                    "Total money",
+                    style = IrisTheme.typography.bodySmall,
+                    color = colors.contentSecondary,
+                )
+                Spacer(Modifier.height(4.dp))
+                IrisText(
+                    MoneyRules.formatInr(uiState.balances.totalBalancePaise),
+                    style = IrisTheme.typography.numeric.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = totalColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         item {
@@ -52,38 +90,126 @@ fun HomeScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                IrisCard(modifier = Modifier.weight(1f)) {
-                    IrisText("UPI balance", style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
-                    IrisText("—", style = IrisTheme.typography.title)
-                }
-                IrisCard(modifier = Modifier.weight(1f)) {
-                    IrisText("Cash balance", style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
-                    IrisText("—", style = IrisTheme.typography.title)
-                }
-            }
-        }
-        item {
-            PlaceholderCard(
-                title = "Spent today",
-                subtitle = "Shown once entries are connected in Phase 3.",
-                icon = ExpenseIcons.Rupee,
-                iconTint = ExpenseSemanticColors.Spend,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        item { IrisSectionHeader("Recent entries", topPadding = 12.dp) }
-        item {
-            IrisCard(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                onClick = onOpenAddEntry,
-            ) {
-                IrisText("No entries yet", style = IrisTheme.typography.headline)
-                IrisText(
-                    "Tap + to open the Add entry screen.",
-                    style = IrisTheme.typography.bodySmall,
-                    color = colors.contentSecondary,
+                AccountBalanceCard(
+                    label = "UPI",
+                    amountPaise = uiState.balances.upiBalancePaise,
+                    icon = ExpenseIcons.Wallet,
+                    iconTint = ExpenseSemanticColors.Upi,
+                    modifier = Modifier.weight(1f),
+                )
+                AccountBalanceCard(
+                    label = "Cash",
+                    amountPaise = uiState.balances.cashBalancePaise,
+                    icon = ExpenseIcons.Cash,
+                    iconTint = ExpenseSemanticColors.Cash,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
+        item {
+            IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(IrisTheme.shapes.small)
+                                .background(ExpenseSemanticColors.Spend.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IrisIcon(ExpenseIcons.Rupee, null, tint = ExpenseSemanticColors.Spend, size = 20.dp)
+                        }
+                        Column {
+                            IrisText("Spent today", style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
+                            IrisText(
+                                MoneyRules.formatInr(uiState.spentTodayPaise),
+                                style = IrisTheme.typography.headline.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item { IrisSectionHeader("Recent entries", topPadding = 12.dp) }
+        if (uiState.recentTransactions.isEmpty()) {
+            item {
+                IrisCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    onClick = onOpenAddEntry,
+                ) {
+                    IrisText("No entries yet", style = IrisTheme.typography.headline)
+                    Spacer(Modifier.height(2.dp))
+                    IrisText(
+                        "Tap + to add your first spend, money in, or transfer.",
+                        style = IrisTheme.typography.bodySmall,
+                        color = colors.contentSecondary,
+                    )
+                }
+            }
+        } else {
+            item {
+                IrisGroupedList(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    dividerStart = 68.dp,
+                ) {
+                    for (entry in uiState.recentTransactions) {
+                        item {
+                            TransactionRow(
+                                entry = entry,
+                                categoryNames = categoryNames,
+                                onClick = { onEditEntry(entry.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountBalanceCard(
+    label: String,
+    amountPaise: Long,
+    icon: ImageVector,
+    iconTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IrisTheme.colors
+    val amountColor = if (amountPaise < 0L) colors.destructive else colors.content
+    IrisCard(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(IrisTheme.shapes.small)
+                    .background(iconTint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                IrisIcon(icon, null, tint = iconTint, size = 16.dp)
+            }
+            IrisText(label, style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
+        }
+        Spacer(Modifier.height(8.dp))
+        IrisText(
+            MoneyRules.formatInr(amountPaise),
+            style = IrisTheme.typography.headline.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = amountColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
