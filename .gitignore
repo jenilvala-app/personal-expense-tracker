@@ -1,0 +1,29 @@
+.gradle/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Generated binaries & logs
+*.apk
+*.aab
+*.log
+.DS_Store
+Thumbs.db
+local/
+
+# Original large design archive (kept locally in workspace)
+*.zip
+
+# Signing keys and secrets must never be committed
+*.jks
+*.keystore
+*.p12
+*.pepk
+google-services.json
+client_secret*.json

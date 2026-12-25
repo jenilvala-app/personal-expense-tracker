@@ -1,0 +1,179 @@
+package com.jenil.expensetracker.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+private fun expenseIcon(
+    name: String,
+    filled: Boolean = false,
+    strokeWidth: Float = 1.9f,
+    block: PathBuilder.() -> Unit,
+): ImageVector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
+    fill = if (filled) SolidColor(Color.Black) else null,
+    stroke = if (filled) null else SolidColor(Color.Black),
+    strokeLineWidth = if (filled) 0f else strokeWidth,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+    pathBuilder = block,
+).build()
+
+private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+    moveTo(cx + r, cy)
+    arcTo(r, r, 0f, true, true, cx - r, cy)
+    arcTo(r, r, 0f, true, true, cx + r, cy)
+    close()
+}
+
+/** Stroke & filled vector icons styled to match [dev.irisui.core.IrisIcons]. */
+object ExpenseIcons {
+    val History: ImageVector by lazy {
+        expenseIcon("History") {
+            circle(12f, 12f, 8.2f)
+            moveTo(12f, 7.6f); lineTo(12f, 12.2f); lineTo(15.2f, 14.2f)
+        }
+    }
+
+    val HistoryFilled: ImageVector by lazy {
+        ImageVector.Builder("HistoryFilled", 24.dp, 24.dp, 24f, 24f)
+            .path(fill = SolidColor(Color.Black)) { circle(12f, 12f, 9f) }
+            .path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 7.4f); lineTo(12f, 12.2f); lineTo(15.3f, 14.2f)
+            }.build()
+    }
+
+    val Reports: ImageVector by lazy {
+        expenseIcon("Reports") {
+            moveTo(5f, 19.5f); lineTo(19f, 19.5f)
+            moveTo(7.5f, 19.5f); lineTo(7.5f, 13f)
+            moveTo(12f, 19.5f); lineTo(12f, 7.5f)
+            moveTo(16.5f, 19.5f); lineTo(16.5f, 10.5f)
+        }
+    }
+
+    val ReportsFilled: ImageVector by lazy {
+        expenseIcon("ReportsFilled", filled = true) {
+            moveTo(5.6f, 12f); lineTo(9.4f, 12f); lineTo(9.4f, 19.5f); lineTo(5.6f, 19.5f); close()
+            moveTo(10.1f, 6.2f); lineTo(13.9f, 6.2f); lineTo(13.9f, 19.5f); lineTo(10.1f, 19.5f); close()
+            moveTo(14.6f, 9.6f); lineTo(18.4f, 9.6f); lineTo(18.4f, 19.5f); lineTo(14.6f, 19.5f); close()
+        }
+    }
+
+    val Settings: ImageVector by lazy {
+        expenseIcon("Settings") {
+            circle(12f, 12f, 3.1f)
+            moveTo(12f, 3.5f); lineTo(12f, 6.1f)
+            moveTo(12f, 17.9f); lineTo(12f, 20.5f)
+            moveTo(3.5f, 12f); lineTo(6.1f, 12f)
+            moveTo(17.9f, 12f); lineTo(20.5f, 12f)
+            moveTo(6f, 6f); lineTo(7.8f, 7.8f)
+            moveTo(16.2f, 16.2f); lineTo(18f, 18f)
+            moveTo(18f, 6f); lineTo(16.2f, 7.8f)
+            moveTo(7.8f, 16.2f); lineTo(6f, 18f)
+        }
+    }
+
+    val SettingsFilled: ImageVector by lazy {
+        ImageVector.Builder("SettingsFilled", 24.dp, 24.dp, 24f, 24f)
+            .path(fill = SolidColor(Color.Black)) { circle(12f, 12f, 6.8f) }
+            .path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 3f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(12f, 3.2f); lineTo(12f, 20.8f)
+                moveTo(3.2f, 12f); lineTo(20.8f, 12f)
+                moveTo(5.8f, 5.8f); lineTo(18.2f, 18.2f)
+                moveTo(18.2f, 5.8f); lineTo(5.8f, 18.2f)
+            }
+            .path(fill = SolidColor(Color.White)) { circle(12f, 12f, 2.8f) }
+            .build()
+    }
+
+    val Wallet: ImageVector by lazy {
+        expenseIcon("Wallet") {
+            moveTo(4f, 7.5f); arcTo(2f, 2f, 0f, false, true, 6f, 5.5f)
+            lineTo(18f, 5.5f); arcTo(2f, 2f, 0f, false, true, 20f, 7.5f)
+            lineTo(20f, 17f); arcTo(2f, 2f, 0f, false, true, 18f, 19f)
+            lineTo(6f, 19f); arcTo(2f, 2f, 0f, false, true, 4f, 17f); close()
+            moveTo(15f, 12.2f); lineTo(20f, 12.2f)
+            circle(15.6f, 12.2f, 0.9f)
+        }
+    }
+
+    val Cash: ImageVector by lazy {
+        expenseIcon("Cash") {
+            moveTo(3.5f, 7f); lineTo(20.5f, 7f); lineTo(20.5f, 17f); lineTo(3.5f, 17f); close()
+            circle(12f, 12f, 2.3f)
+            moveTo(6.5f, 10.2f); lineTo(6.5f, 13.8f)
+            moveTo(17.5f, 10.2f); lineTo(17.5f, 13.8f)
+        }
+    }
+
+    val Rupee: ImageVector by lazy {
+        expenseIcon("Rupee") {
+            moveTo(7f, 5.5f); lineTo(17f, 5.5f)
+            moveTo(7f, 9.5f); lineTo(17f, 9.5f)
+            moveTo(10f, 5.5f)
+            curveTo(13.8f, 5.5f, 15f, 7.2f, 15f, 9.5f)
+            curveTo(15f, 12f, 13f, 13.5f, 9.4f, 13.5f)
+            lineTo(7.4f, 13.5f); lineTo(14.8f, 19f)
+        }
+    }
+
+    val Transfer: ImageVector by lazy {
+        expenseIcon("Transfer") {
+            moveTo(5f, 8.5f); lineTo(18.5f, 8.5f)
+            moveTo(15f, 5f); lineTo(18.5f, 8.5f); lineTo(15f, 12f)
+            moveTo(19f, 15.5f); lineTo(5.5f, 15.5f)
+            moveTo(9f, 12f); lineTo(5.5f, 15.5f); lineTo(9f, 19f)
+        }
+    }
+
+    val Cloud: ImageVector by lazy {
+        expenseIcon("Cloud") {
+            moveTo(7.5f, 17.5f)
+            lineTo(17f, 17.5f)
+            arcTo(3.5f, 3.5f, 0f, false, false, 17.3f, 10.5f)
+            arcTo(5f, 5f, 0f, false, false, 7.6f, 9.2f)
+            arcTo(4f, 4f, 0f, false, false, 7.5f, 17.5f)
+            close()
+        }
+    }
+
+    val Export: ImageVector by lazy {
+        expenseIcon("Export") {
+            moveTo(12f, 4.5f); lineTo(12f, 14.5f)
+            moveTo(8.2f, 8.3f); lineTo(12f, 4.5f); lineTo(15.8f, 8.3f)
+            moveTo(5f, 15.5f); lineTo(5f, 18.5f); lineTo(19f, 18.5f); lineTo(19f, 15.5f)
+        }
+    }
+
+    val Lock: ImageVector by lazy {
+        expenseIcon("Lock") {
+            moveTo(6.5f, 11f); lineTo(17.5f, 11f); lineTo(17.5f, 19f); lineTo(6.5f, 19f); close()
+            moveTo(8.5f, 11f); lineTo(8.5f, 8.5f)
+            arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8.5f)
+            lineTo(15.5f, 11f)
+        }
+    }
+
+    val Calendar: ImageVector by lazy {
+        expenseIcon("Calendar") {
+            moveTo(4.5f, 6.5f); lineTo(19.5f, 6.5f); lineTo(19.5f, 19f); lineTo(4.5f, 19f); close()
+            moveTo(4.5f, 10.5f); lineTo(19.5f, 10.5f)
+            moveTo(8.5f, 4.2f); lineTo(8.5f, 8f)
+            moveTo(15.5f, 4.2f); lineTo(15.5f, 8f)
+        }
+    }
+}
