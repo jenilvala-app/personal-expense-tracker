@@ -190,6 +190,12 @@ internal class InMemoryExpenseStorage : ExpenseStorage {
         cats.putIfAbsent(category.id, category)
     }
 
+    override fun upsertCategory(category: Category) {
+        cats[category.id] = category
+    }
+
+    override fun findCategoryById(id: String): Category? = cats[id]
+
     override fun getAllCategories(includeDeleted: Boolean): List<Category> =
         cats.values.filter { includeDeleted || !it.deleted }
 

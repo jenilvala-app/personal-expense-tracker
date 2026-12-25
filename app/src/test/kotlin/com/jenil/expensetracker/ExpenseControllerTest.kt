@@ -253,4 +253,26 @@ private class InMemoryUserPreferences : UserPreferences {
     override fun setLastBackupError(error: String?) {
         backupError = error
     }
+
+    private var reminderEnabled = false
+    private var reminderHour = 21
+    private var reminderMinute = 0
+    private var appLockEnabled = false
+
+    override fun isReminderEnabled(): Boolean = reminderEnabled
+    override fun setReminderEnabled(enabled: Boolean) {
+        reminderEnabled = enabled
+    }
+
+    override fun getReminderHour(): Int = reminderHour
+    override fun getReminderMinute(): Int = reminderMinute
+    override fun setReminderTime(hour: Int, minute: Int) {
+        reminderHour = hour
+        reminderMinute = minute
+    }
+
+    override fun isAppLockEnabled(): Boolean = appLockEnabled
+    override fun setAppLockEnabled(enabled: Boolean) {
+        appLockEnabled = enabled
+    }
 }

@@ -1,8 +1,13 @@
 package com.jenil.expensetracker.features.settings
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.AuthState
 import com.jenil.expensetracker.domain.DateFormatting
@@ -19,6 +25,7 @@ import com.jenil.expensetracker.ui.components.ExpenseDialog
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
+import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisGroupedList
 import dev.irisui.content.IrisListIcon
 import dev.irisui.content.IrisListItem
@@ -26,8 +33,17 @@ import dev.irisui.content.IrisSectionHeader
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
+import dev.irisui.inputs.IrisSwitch
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** Screen 8: Settings — account, backup, categories, reminder, export, delete data. */
+private val timeDisplayFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private val dateDisplayFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+/** Screen 8: Settings — account, backup, categories, reminder, CSV export, app lock, delete all data. */
 @Composable
 fun SettingsScreen(
     authState: AuthState,
@@ -37,6 +53,12 @@ fun SettingsScreen(
     lastBackupAtMillis: Long?,
     lastBackupError: String?,
     hasUnsyncedChanges: Boolean,
+    reminderEnabled: Boolean,
+    reminderHour: Int,
+    reminderMinute: Int,
+    appLockEnabled: Boolean,
+    settingsMessage: String?,
+    isDeletingAll: Boolean,
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
@@ -44,9 +66,23 @@ fun SettingsScreen(
     onBackupNow: () -> Unit,
     onLogout: () -> Unit,
     onOpenCategories: () -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onChangeReminderTime: (hour: Int, minute: Int) -> Unit,
+    onExportCsv: (startDate: LocalDate, endDate: LocalDate) -> Unit,
+    onToggleAppLock: (Boolean) -> Unit,
+    onConfirmDeleteAllData: () -> Unit,
 ) {
     val colors = IrisTheme.colors
+    val context = LocalContext.current
+    val today = remember { LocalDate.now(ZoneId.systemDefault()) }
+
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportStart by remember { mutableStateOf(today.withDayOfMonth(1)) }
+    var exportEnd by remember { mutableStateOf(today) }
+
+    var showDeleteStep1 by remember { mutableStateOf(false) }
+    var showDeleteStep2 by remember { mutableStateOf(false) }
 
     val backupStatusText = when {
         isSyncing -> "Backing up..."
@@ -55,6 +91,30 @@ fun SettingsScreen(
             if (hasUnsyncedChanges) "$base · pending changes" else base
         }
         else -> "Not backed up yet"
+    }
+
+    val reminderTimeText = LocalTime.of(reminderHour, reminderMinute).format(timeDisplayFmt)
+
+    fun openTimePicker() {
+        TimePickerDialog(
+            context,
+            { _, hourOfDay, minute -> onChangeReminderTime(hourOfDay, minute) },
+            reminderHour,
+            reminderMinute,
+            false,
+        ).show()
+    }
+
+    fun pickDate(current: LocalDate, onPicked: (LocalDate) -> Unit) {
+        DatePickerDialog(
+            context,
+            { _, year, monthZeroBased, dayOfMonth ->
+                onPicked(LocalDate.of(year, monthZeroBased + 1, dayOfMonth))
+            },
+            current.year,
+            current.monthValue - 1,
+            current.dayOfMonth,
+        ).show()
     }
 
     LazyColumn(
@@ -89,7 +149,7 @@ fun SettingsScreen(
                             supporting = backupStatusText,
                             leading = { IrisListIcon(ExpenseIcons.Cloud, ExpenseSemanticColors.Backup) },
                             showChevron = !isSyncing,
-                            enabled = !isSyncing && !isAuthBusy,
+                            enabled = !isSyncing && !isAuthBusy && !isDeletingAll,
                             onClick = onBackupNow,
                         )
                     }
@@ -98,6 +158,7 @@ fun SettingsScreen(
                             headline = "Log out",
                             supporting = "Clears local data on this phone",
                             leading = { IrisListIcon(IrisIcons.Back, ExpenseSemanticColors.Warning) },
+                            enabled = !isDeletingAll,
                             onClick = { showLogoutConfirm = true },
                         )
                     }
@@ -115,7 +176,7 @@ fun SettingsScreen(
                             supporting = "Keep all your existing entries and enable Drive backup",
                             leading = { IrisListIcon(ExpenseIcons.Cloud, ExpenseSemanticColors.Total) },
                             showChevron = !isAuthBusy,
-                            enabled = !isAuthBusy,
+                            enabled = !isAuthBusy && !isDeletingAll,
                             onClick = onLoginWithGoogle,
                         )
                     }
@@ -159,22 +220,47 @@ fun SettingsScreen(
                 item {
                     IrisListItem(
                         headline = "Daily reminder",
-                        supporting = "Default 9:00 PM (Phase 7)",
+                        supporting = "Did you write today's spending?",
                         leading = { IrisListIcon(IrisIcons.Bell, ExpenseSemanticColors.Reminder) },
+                        trailing = {
+                            IrisSwitch(
+                                checked = reminderEnabled,
+                                onCheckedChange = onToggleReminder,
+                            )
+                        },
                     )
+                }
+                if (reminderEnabled) {
+                    item {
+                        IrisListItem(
+                            headline = "Reminder time",
+                            value = reminderTimeText,
+                            leading = { IrisListIcon(ExpenseIcons.History, ExpenseSemanticColors.Reminder) },
+                            showChevron = true,
+                            onClick = ::openTimePicker,
+                        )
+                    }
                 }
                 item {
                     IrisListItem(
                         headline = "Export CSV",
-                        supporting = "Phase 7",
+                        supporting = "Share entries for any date range",
                         leading = { IrisListIcon(ExpenseIcons.Export, ExpenseSemanticColors.Export) },
+                        showChevron = true,
+                        onClick = { showExportDialog = true },
                     )
                 }
                 item {
                     IrisListItem(
                         headline = "App lock",
-                        supporting = "Fingerprint or phone PIN (Phase 7)",
+                        supporting = "Fingerprint or phone PIN",
                         leading = { IrisListIcon(ExpenseIcons.Lock, ExpenseSemanticColors.Security) },
+                        trailing = {
+                            IrisSwitch(
+                                checked = appLockEnabled,
+                                onCheckedChange = onToggleAppLock,
+                            )
+                        },
                     )
                 }
             }
@@ -187,11 +273,27 @@ fun SettingsScreen(
             ) {
                 item {
                     IrisListItem(
-                        headline = "Delete all data",
-                        supporting = "Removes data from phone and Drive (Phase 7)",
+                        headline = if (isDeletingAll) "Deleting data..." else "Delete all data",
+                        supporting = if (authState.isGoogleSignedIn) {
+                            "Removes data from phone and Google Drive"
+                        } else {
+                            "Removes all local data from this phone"
+                        },
                         leading = { IrisListIcon(IrisIcons.Trash, ExpenseSemanticColors.Destructive) },
+                        enabled = !isDeletingAll,
+                        onClick = { showDeleteStep1 = true },
                     )
                 }
+            }
+        }
+        if (!settingsMessage.isNullOrBlank()) {
+            item {
+                IrisText(
+                    text = settingsMessage,
+                    style = IrisTheme.typography.caption,
+                    color = colors.contentSecondary,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp),
+                )
             }
         }
     }
@@ -211,6 +313,88 @@ fun SettingsScreen(
         onConfirm = {
             showLogoutConfirm = false
             onLogout()
+        },
+    )
+
+    ExpenseDialog(
+        visible = showExportDialog,
+        onDismissRequest = { showExportDialog = false },
+        title = "Export CSV",
+        confirmText = "Export",
+        dismissText = "Cancel",
+        onConfirm = {
+            showExportDialog = false
+            onExportCsv(exportStart, exportEnd)
+        },
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                IrisText(
+                    "Choose the date range to export and open in a spreadsheet.",
+                    style = IrisTheme.typography.bodySmall,
+                    color = colors.contentSecondary,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IrisCard(
+                        modifier = Modifier.weight(1f),
+                        color = colors.surfaceElevated,
+                        onClick = {
+                            pickDate(exportStart) { chosen ->
+                                exportStart = chosen
+                                if (exportEnd.isBefore(chosen)) exportEnd = chosen
+                            }
+                        },
+                    ) {
+                        IrisText("Start", style = IrisTheme.typography.caption, color = colors.contentSecondary)
+                        IrisText(exportStart.format(dateDisplayFmt), style = IrisTheme.typography.label)
+                    }
+                    IrisCard(
+                        modifier = Modifier.weight(1f),
+                        color = colors.surfaceElevated,
+                        onClick = {
+                            pickDate(exportEnd) { chosen ->
+                                if (chosen.isBefore(exportStart)) exportStart = chosen
+                                exportEnd = chosen
+                            }
+                        },
+                    ) {
+                        IrisText("End", style = IrisTheme.typography.caption, color = colors.contentSecondary)
+                        IrisText(exportEnd.format(dateDisplayFmt), style = IrisTheme.typography.label)
+                    }
+                }
+            }
+        },
+    )
+
+    // Two-step confirmation for Delete all data (Section 7, Phase 7).
+    ExpenseDialog(
+        visible = showDeleteStep1,
+        onDismissRequest = { showDeleteStep1 = false },
+        title = "Delete all data?",
+        message = if (authState.isGoogleSignedIn) {
+            "This will permanently delete all entries and categories from this phone AND from your Google Drive backup."
+        } else {
+            "This will permanently delete all entries and categories saved on this phone."
+        },
+        confirmText = "Continue",
+        dismissText = "Cancel",
+        destructive = true,
+        onConfirm = {
+            showDeleteStep1 = false
+            showDeleteStep2 = true
+        },
+    )
+
+    ExpenseDialog(
+        visible = showDeleteStep2,
+        onDismissRequest = { showDeleteStep2 = false },
+        title = "Final confirmation",
+        message = "This cannot be undone. Are you completely sure you want to delete all your data?",
+        confirmText = "Delete everything",
+        dismissText = "Cancel",
+        destructive = true,
+        onConfirm = {
+            showDeleteStep2 = false
+            onConfirmDeleteAllData()
         },
     )
 }

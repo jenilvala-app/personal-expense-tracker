@@ -22,6 +22,13 @@ interface UserPreferences {
     fun setHasUnsyncedChanges(unsynced: Boolean)
     fun getLastBackupError(): String?
     fun setLastBackupError(error: String?)
+    fun isReminderEnabled(): Boolean
+    fun setReminderEnabled(enabled: Boolean)
+    fun getReminderHour(): Int
+    fun getReminderMinute(): Int
+    fun setReminderTime(hour: Int, minute: Int)
+    fun isAppLockEnabled(): Boolean
+    fun setAppLockEnabled(enabled: Boolean)
 }
 
 /** `SharedPreferences`-backed implementation of [UserPreferences]. */
@@ -88,6 +95,33 @@ class SharedPreferencesUserPreferences(context: Context) : UserPreferences {
         prefs.edit().putString(KEY_LAST_BACKUP_ERROR, error).apply()
     }
 
+    override fun isReminderEnabled(): Boolean =
+        prefs.getBoolean(KEY_REMINDER_ENABLED, false)
+
+    override fun setReminderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REMINDER_ENABLED, enabled).apply()
+    }
+
+    override fun getReminderHour(): Int =
+        prefs.getInt(KEY_REMINDER_HOUR, DEFAULT_REMINDER_HOUR)
+
+    override fun getReminderMinute(): Int =
+        prefs.getInt(KEY_REMINDER_MINUTE, DEFAULT_REMINDER_MINUTE)
+
+    override fun setReminderTime(hour: Int, minute: Int) {
+        prefs.edit()
+            .putInt(KEY_REMINDER_HOUR, hour.coerceIn(0, 23))
+            .putInt(KEY_REMINDER_MINUTE, minute.coerceIn(0, 59))
+            .apply()
+    }
+
+    override fun isAppLockEnabled(): Boolean =
+        prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
+
+    override fun setAppLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, enabled).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "expense_tracker_prefs"
         const val KEY_SETUP_COMPLETED = "setup_completed"
@@ -98,5 +132,11 @@ class SharedPreferencesUserPreferences(context: Context) : UserPreferences {
         const val KEY_LAST_BACKUP_AT = "last_backup_at"
         const val KEY_HAS_UNSYNCED_CHANGES = "has_unsynced_changes"
         const val KEY_LAST_BACKUP_ERROR = "last_backup_error"
+        const val KEY_REMINDER_ENABLED = "reminder_enabled"
+        const val KEY_REMINDER_HOUR = "reminder_hour"
+        const val KEY_REMINDER_MINUTE = "reminder_minute"
+        const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+        const val DEFAULT_REMINDER_HOUR = 21 // 9:00 PM
+        const val DEFAULT_REMINDER_MINUTE = 0
     }
 }

@@ -24,6 +24,7 @@ data class ExpenseUiState(
     val transactions: List<ExpenseTransaction> = emptyList(),
     val recentTransactions: List<ExpenseTransaction> = emptyList(),
     val categories: List<Category> = emptyList(),
+    val allCategories: List<Category> = emptyList(),
     val undoDeletedId: String? = null,
     val undoMessage: String? = null,
     val isSyncing: Boolean = false,
@@ -31,6 +32,10 @@ data class ExpenseUiState(
     val lastBackupError: String? = null,
     val hasUnsyncedChanges: Boolean = false,
     val localChangeVersion: Long = 0L,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 21,
+    val reminderMinute: Int = 0,
+    val appLockEnabled: Boolean = false,
 )
 
 /** Outcome of attempting to save a transaction entry. */
@@ -263,6 +268,51 @@ class ExpenseController(
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
     }
 
+    fun addCategory(name: String): String? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return "Enter a category name."
+        if (state.categories.any { it.name.equals(trimmed, ignoreCase = true) }) {
+            return "A category with this name already exists."
+        }
+        repository.addCategory(trimmed)
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return null
+    }
+
+    fun renameCategory(id: String, newName: String): String? {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return "Enter a category name."
+        if (state.categories.any { it.id != id && it.name.equals(trimmed, ignoreCase = true) }) {
+            return "A category with this name already exists."
+        }
+        repository.renameCategory(id, trimmed)
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return null
+    }
+
+    fun deleteCategory(id: String) {
+        repository.deleteCategory(id) ?: return
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    fun setReminderEnabled(enabled: Boolean) {
+        preferences.setReminderEnabled(enabled)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        preferences.setReminderTime(hour, minute)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        preferences.setAppLockEnabled(enabled)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
     /**
      * Logs out of Google and clears local data on the phone so another account cannot inherit it.
      */
@@ -276,6 +326,8 @@ class ExpenseController(
         preferences.setLastBackupAtMillis(null)
         preferences.setHasUnsyncedChanges(false)
         preferences.setLastBackupError(null)
+        preferences.setReminderEnabled(false)
+        preferences.setAppLockEnabled(false)
         isSyncing = false
         localChangeVersion = 0L
         state = buildState(undoDeletedId = null, undoMessage = null)
@@ -301,7 +353,8 @@ class ExpenseController(
 
     private fun buildState(undoDeletedId: String?, undoMessage: String?): ExpenseUiState {
         val transactions = repository.listTransactions(includeDeleted = false)
-        val categories = repository.listCategories(includeDeleted = false)
+        val allCategories = repository.listCategories(includeDeleted = true)
+        val activeCategories = allCategories.filter { !it.deleted }
         val balances = MoneyRules.calculateBalanceSummary(transactions)
         val todayRange = MoneyRules.dayRange(todayProvider(), zoneProvider())
         val spentToday = MoneyRules.filterByRange(transactions, todayRange)
@@ -320,7 +373,8 @@ class ExpenseController(
             spentTodayPaise = spentToday,
             transactions = transactions,
             recentTransactions = transactions.take(RECENT_LIMIT),
-            categories = categories,
+            categories = activeCategories,
+            allCategories = allCategories,
             undoDeletedId = undoDeletedId,
             undoMessage = undoMessage,
             isSyncing = isSyncing,
@@ -328,6 +382,10 @@ class ExpenseController(
             lastBackupError = preferences.getLastBackupError(),
             hasUnsyncedChanges = preferences.hasUnsyncedChanges(),
             localChangeVersion = localChangeVersion,
+            reminderEnabled = preferences.isReminderEnabled(),
+            reminderHour = preferences.getReminderHour(),
+            reminderMinute = preferences.getReminderMinute(),
+            appLockEnabled = preferences.isAppLockEnabled(),
         )
     }
 

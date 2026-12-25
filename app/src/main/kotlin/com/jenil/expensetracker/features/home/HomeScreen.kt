@@ -48,8 +48,8 @@ fun HomeScreen(
     onEditEntry: (String) -> Unit,
 ) {
     val colors = IrisTheme.colors
-    val categoryNames = remember(uiState.categories) {
-        uiState.categories.associate { it.id to it.name }
+    val categoryNames = remember(uiState.allCategories) {
+        uiState.allCategories.associate { it.id to it.name }
     }
     val totalColor = if (uiState.balances.totalBalancePaise < 0L) colors.destructive else colors.content
 

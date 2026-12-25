@@ -97,6 +97,45 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
         )
     }
 
+    override fun upsertCategory(category: Category) {
+        val values = ContentValues().apply {
+            put(Categories.COL_ID, category.id)
+            put(Categories.COL_NAME, category.name)
+            put(Categories.COL_UPDATED_AT, category.updatedAtMillis)
+            put(Categories.COL_DELETED, if (category.deleted) 1 else 0)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict(
+            Categories.TABLE,
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    override fun findCategoryById(id: String): Category? {
+        dbHelper.readableDatabase.query(
+            Categories.TABLE,
+            null,
+            "${Categories.COL_ID} = ?",
+            arrayOf(id),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) {
+                Category(
+                    id = cursor.getString(cursor.getColumnIndexOrThrow(Categories.COL_ID)),
+                    name = cursor.getString(cursor.getColumnIndexOrThrow(Categories.COL_NAME)),
+                    updatedAtMillis = cursor.getLong(cursor.getColumnIndexOrThrow(Categories.COL_UPDATED_AT)),
+                    deleted = cursor.getInt(cursor.getColumnIndexOrThrow(Categories.COL_DELETED)) != 0,
+                )
+            } else {
+                null
+            }
+        }
+    }
+
     override fun getAllCategories(includeDeleted: Boolean): List<Category> {
         val selection = if (includeDeleted) null else "${Categories.COL_DELETED} = 0"
         val results = mutableListOf<Category>()

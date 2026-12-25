@@ -10,6 +10,7 @@ import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.TransactionType
 import com.jenil.expensetracker.services.BackupSyncCoordinator
 import com.jenil.expensetracker.services.BackupSyncResult
+import com.jenil.expensetracker.services.DriveDeleteResult
 import com.jenil.expensetracker.services.DriveDownloadResult
 import com.jenil.expensetracker.services.DriveRemoteClient
 import com.jenil.expensetracker.services.DriveUploadResult
@@ -203,5 +204,12 @@ private class FakeDriveClient(
         this.fileId = id
         this.json = json
         return DriveUploadResult.Success(id)
+    }
+
+    override suspend fun deleteBackup(accessToken: String): DriveDeleteResult {
+        if (forceDownloadError != null) return DriveDeleteResult.OfflineOrError(forceDownloadError)
+        fileId = null
+        json = null
+        return DriveDeleteResult.Deleted
     }
 }

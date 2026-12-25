@@ -43,6 +43,7 @@ import java.time.ZoneId
 fun HistoryScreen(
     transactions: List<ExpenseTransaction>,
     categories: List<Category>,
+    allCategories: List<Category>,
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
@@ -50,7 +51,7 @@ fun HistoryScreen(
 ) {
     val colors = IrisTheme.colors
     val today = remember { LocalDate.now(ZoneId.systemDefault()) }
-    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val categoryNames = remember(allCategories) { allCategories.associate { it.id to it.name } }
 
     var query by rememberSaveable { mutableStateOf("") }
     var selectedAccountName by rememberSaveable { mutableStateOf<String?>(null) }

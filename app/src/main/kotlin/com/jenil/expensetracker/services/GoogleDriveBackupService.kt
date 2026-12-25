@@ -30,10 +30,18 @@ sealed interface DriveUploadResult {
     data class OfflineOrError(val message: String) : DriveUploadResult
 }
 
+/** Outcome of deleting `expense_backup.json` from Google Drive `appDataFolder`. */
+sealed interface DriveDeleteResult {
+    data object Deleted : DriveDeleteResult
+    data object Unauthorized : DriveDeleteResult
+    data class OfflineOrError(val message: String) : DriveDeleteResult
+}
+
 /** Abstract Drive remote contract so sync & safety rules are JVM unit-testable. */
 interface DriveRemoteClient {
     suspend fun downloadBackup(accessToken: String): DriveDownloadResult
     suspend fun uploadBackup(accessToken: String, json: String, existingFileId: String?): DriveUploadResult
+    suspend fun deleteBackup(accessToken: String): DriveDeleteResult
 }
 
 /** Result returned by [BackupSyncCoordinator.sync]. */
@@ -144,6 +152,31 @@ class HttpGoogleDriveClient : DriveRemoteClient {
             DriveUploadResult.OfflineOrError("No internet connection. Will sync later.")
         } catch (e: IOException) {
             DriveUploadResult.OfflineOrError(e.localizedMessage ?: "Network error. Will sync later.")
+        }
+    }
+
+    override suspend fun deleteBackup(accessToken: String): DriveDeleteResult = withContext(Dispatchers.IO) {
+        try {
+            val fileId = when (val lookup = findBackupFileId(accessToken)) {
+                is LookupResult.Found -> lookup.fileId
+                LookupResult.NotFound -> return@withContext DriveDeleteResult.Deleted
+                LookupResult.Unauthorized -> return@withContext DriveDeleteResult.Unauthorized
+                is LookupResult.Error -> return@withContext DriveDeleteResult.OfflineOrError(lookup.message)
+            }
+            val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId", "DELETE", accessToken)
+            try {
+                when (val code = conn.responseCode) {
+                    in 200..299, 404 -> DriveDeleteResult.Deleted
+                    401 -> DriveDeleteResult.Unauthorized
+                    else -> DriveDeleteResult.OfflineOrError("Could not delete Drive backup (HTTP $code).")
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: UnknownHostException) {
+            DriveDeleteResult.OfflineOrError("No internet connection. Connect to delete Drive backup too.")
+        } catch (e: IOException) {
+            DriveDeleteResult.OfflineOrError(e.localizedMessage ?: "Network error while deleting Drive backup.")
         }
     }
 

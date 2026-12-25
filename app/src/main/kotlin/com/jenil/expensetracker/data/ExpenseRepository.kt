@@ -19,6 +19,8 @@ interface ExpenseStorage {
     fun findTransactionById(id: String): ExpenseTransaction?
     fun getAllTransactions(includeDeleted: Boolean): List<ExpenseTransaction>
     fun insertCategoryIfAbsent(category: Category)
+    fun upsertCategory(category: Category)
+    fun findCategoryById(id: String): Category?
     fun getAllCategories(includeDeleted: Boolean): List<Category>
     fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>)
 }
@@ -41,6 +43,41 @@ class ExpenseRepository(
 
     fun listCategories(includeDeleted: Boolean = false): List<Category> =
         storage.getAllCategories(includeDeleted)
+
+    fun addCategory(name: String, id: String = idGenerator()): Category {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Category name cannot be empty." }
+        val category = Category(
+            id = id,
+            name = trimmed,
+            updatedAtMillis = clockMillis(),
+            deleted = false,
+        )
+        storage.upsertCategory(category)
+        return category
+    }
+
+    fun renameCategory(id: String, newName: String): Category {
+        val trimmed = newName.trim()
+        require(trimmed.isNotEmpty()) { "Category name cannot be empty." }
+        val existing = storage.findCategoryById(id)
+            ?: throw NoSuchElementException("Category not found: $id")
+        val updated = existing.copy(
+            name = trimmed,
+            updatedAtMillis = clockMillis(),
+        )
+        storage.upsertCategory(updated)
+        return updated
+    }
+
+    /** Soft-deletes a category so old entries retain their original category name. */
+    fun deleteCategory(id: String): Category? {
+        val existing = storage.findCategoryById(id) ?: return null
+        if (existing.deleted) return existing
+        val tombstone = existing.copy(deleted = true, updatedAtMillis = clockMillis())
+        storage.upsertCategory(tombstone)
+        return tombstone
+    }
 
     fun listTransactions(includeDeleted: Boolean = false): List<ExpenseTransaction> =
         storage.getAllTransactions(includeDeleted)
