@@ -14,24 +14,31 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jenil.expensetracker.data.ExpenseDatabaseProvider
 import com.jenil.expensetracker.data.SharedPreferencesUserPreferences
 import com.jenil.expensetracker.domain.AppRoute
@@ -50,13 +57,16 @@ import com.jenil.expensetracker.services.BackupSyncResult
 import com.jenil.expensetracker.services.GoogleAuthService
 import com.jenil.expensetracker.services.HttpGoogleDriveClient
 import com.jenil.expensetracker.ui.components.ExpensePlusButton
+import com.jenil.expensetracker.ui.components.ExpensePullToRefresh
 import com.jenil.expensetracker.ui.components.UndoToastPill
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
+import com.jenil.expensetracker.ui.theme.LocalReducedMotion
 import dev.irisui.core.IrisIcons
 import dev.irisui.navigation.IrisBottomNavPill
 import dev.irisui.navigation.IrisPageHost
 import dev.irisui.navigation.IrisScaffold
 import dev.irisui.navigation.IrisTopBar
+import dev.irisui.navigation.IrisTopBarDefaults
 import dev.irisui.navigation.NavItem
 import dev.irisui.navigation.rememberPageStack
 import dev.irisui.navigation.titleScrollOffset
@@ -309,6 +319,22 @@ fun AppShell() {
         }
     }
 
+    // Auto-refresh whenever returning to the app (ON_RESUME).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                controller.refresh()
+                syncState()
+                if (controller.state.authState.isGoogleSignedIn && !controller.state.isSyncing) {
+                    runDriveSync(null, true, null)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Trigger debounced sync shortly after local changes when signed in with Google.
     LaunchedEffect(uiState.localChangeVersion) {
         if (uiState.localChangeVersion > 0L && uiState.authState.isGoogleSignedIn) {
@@ -399,6 +425,13 @@ fun AppShell() {
                     onOpenCategories = { mainStack.push(AppRoute.Categories) },
                     onLoginWithGoogle = { startGoogleLogin() },
                     onBackupNow = { runDriveSync(null, true, null) },
+                    onRefresh = {
+                        controller.refresh()
+                        syncState()
+                        if (controller.state.authState.isGoogleSignedIn) {
+                            runDriveSync(null, true, null)
+                        }
+                    },
                     onLogout = ::logoutGoogle,
                     onUndoDelete = {
                         controller.undoLastDelete()
@@ -420,10 +453,14 @@ private fun MainTabsShell(
     onOpenCategories: () -> Unit,
     onLoginWithGoogle: () -> Unit,
     onBackupNow: () -> Unit,
+    onRefresh: () -> Unit,
     onLogout: () -> Unit,
     onUndoDelete: () -> Unit,
 ) {
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { MainNavItems.size })
+    val selectedIndex = pagerState.currentPage
     val selectedTab = MainTab.entries[selectedIndex]
 
     val homeListState = rememberLazyListState()
@@ -431,17 +468,23 @@ private fun MainTabsShell(
     val reportsListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
 
+    val homeScrollOffset = homeListState.titleScrollOffset()
+    val historyScrollOffset = historyListState.titleScrollOffset()
+    val reportsScrollOffset = reportsListState.titleScrollOffset()
+    val settingsScrollOffset = settingsListState.titleScrollOffset()
+
     val currentScrollOffset = when (selectedTab) {
-        MainTab.Home -> homeListState.titleScrollOffset()
-        MainTab.History -> historyListState.titleScrollOffset()
-        MainTab.Reports -> reportsListState.titleScrollOffset()
-        MainTab.Settings -> settingsListState.titleScrollOffset()
+        MainTab.Home -> homeScrollOffset
+        MainTab.History -> historyScrollOffset
+        MainTab.Reports -> reportsScrollOffset
+        MainTab.Settings -> settingsScrollOffset
     }
 
     val density = LocalDensity.current
     val blurStart = with(density) { 6.dp.toPx() }
     val titleStart = with(density) { 40.dp.toPx() }
     val titleEnd = with(density) { 72.dp.toPx() }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(Modifier.fillMaxSize()) {
         IrisScaffold(
@@ -456,56 +499,76 @@ private fun MainTabsShell(
                 IrisBottomNavPill(
                     items = MainNavItems,
                     selectedIndex = selectedIndex,
-                    onSelectedChange = { selectedIndex = it },
+                    onSelectedChange = { index ->
+                        scope.launch {
+                            if (reducedMotion) {
+                                pagerState.scrollToPage(index)
+                            } else {
+                                pagerState.animateScrollToPage(index)
+                            }
+                        }
+                    },
                 )
             },
             floatingActionButton = {
                 ExpensePlusButton(onClick = onOpenAddEntry)
             },
         ) { padding: PaddingValues ->
-            when (selectedTab) {
-                MainTab.Home -> HomeScreen(
-                    uiState = uiState,
-                    listState = homeListState,
-                    contentPadding = padding,
-                    scrollOffset = currentScrollOffset,
-                    onOpenAddEntry = onOpenAddEntry,
-                    onEditEntry = onEditEntry,
-                )
+            ExpensePullToRefresh(
+                isRefreshing = uiState.isSyncing,
+                topIndicatorOffset = statusTop + IrisTopBarDefaults.Height,
+                onRefresh = onRefresh,
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    when (MainTab.entries[page]) {
+                        MainTab.Home -> HomeScreen(
+                            uiState = uiState,
+                            listState = homeListState,
+                            contentPadding = padding,
+                            scrollOffset = homeScrollOffset,
+                            onOpenAddEntry = onOpenAddEntry,
+                            onEditEntry = onEditEntry,
+                        )
 
-                MainTab.History -> HistoryScreen(
-                    transactions = uiState.transactions,
-                    categories = uiState.categories,
-                    listState = historyListState,
-                    contentPadding = padding,
-                    scrollOffset = currentScrollOffset,
-                    onEditEntry = onEditEntry,
-                )
+                        MainTab.History -> HistoryScreen(
+                            transactions = uiState.transactions,
+                            categories = uiState.categories,
+                            listState = historyListState,
+                            contentPadding = padding,
+                            scrollOffset = historyScrollOffset,
+                            onEditEntry = onEditEntry,
+                        )
 
-                MainTab.Reports -> ReportsScreen(
-                    transactions = uiState.transactions,
-                    categories = uiState.categories,
-                    listState = reportsListState,
-                    contentPadding = padding,
-                    scrollOffset = currentScrollOffset,
-                )
+                        MainTab.Reports -> ReportsScreen(
+                            transactions = uiState.transactions,
+                            categories = uiState.categories,
+                            listState = reportsListState,
+                            contentPadding = padding,
+                            scrollOffset = reportsScrollOffset,
+                        )
 
-                MainTab.Settings -> SettingsScreen(
-                    authState = uiState.authState,
-                    isAuthBusy = isAuthBusy,
-                    authError = authError,
-                    isSyncing = uiState.isSyncing,
-                    lastBackupAtMillis = uiState.lastBackupAtMillis,
-                    lastBackupError = uiState.lastBackupError,
-                    hasUnsyncedChanges = uiState.hasUnsyncedChanges,
-                    listState = settingsListState,
-                    contentPadding = padding,
-                    scrollOffset = currentScrollOffset,
-                    onLoginWithGoogle = onLoginWithGoogle,
-                    onBackupNow = onBackupNow,
-                    onLogout = onLogout,
-                    onOpenCategories = onOpenCategories,
-                )
+                        MainTab.Settings -> SettingsScreen(
+                            authState = uiState.authState,
+                            isAuthBusy = isAuthBusy,
+                            authError = authError,
+                            isSyncing = uiState.isSyncing,
+                            lastBackupAtMillis = uiState.lastBackupAtMillis,
+                            lastBackupError = uiState.lastBackupError,
+                            hasUnsyncedChanges = uiState.hasUnsyncedChanges,
+                            listState = settingsListState,
+                            contentPadding = padding,
+                            scrollOffset = settingsScrollOffset,
+                            onLoginWithGoogle = onLoginWithGoogle,
+                            onBackupNow = onBackupNow,
+                            onLogout = onLogout,
+                            onOpenCategories = onOpenCategories,
+                        )
+                    }
+                }
             }
         }
 

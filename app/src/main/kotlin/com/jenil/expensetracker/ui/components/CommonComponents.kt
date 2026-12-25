@@ -37,11 +37,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import dev.irisui.inputs.IrisLoadingSpinner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -517,6 +527,123 @@ fun UndoToastPill(
                 style = IrisTheme.typography.chip,
                 color = colors.onAccent,
             )
+        }
+    }
+}
+
+/**
+ * Neutral monochrome ColorOS-styled pull-to-refresh container using `NestedScrollConnection`
+ * (no Material3 dependencies). Triggers [onRefresh] when pulled past the threshold at list top.
+ */
+@Composable
+fun ExpensePullToRefresh(
+    isRefreshing: Boolean,
+    topIndicatorOffset: Dp,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val colors = IrisTheme.colors
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    val triggerPx = with(density) { 68.dp.toPx() }
+    val maxPullPx = with(density) { 108.dp.toPx() }
+
+    var pullPx by remember { mutableFloatStateOf(0f) }
+    var releaseTriggered by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isRefreshing, releaseTriggered) {
+        if (!isRefreshing && releaseTriggered) {
+            kotlinx.coroutines.delay(180L)
+            if (!isRefreshing) {
+                pullPx = 0f
+                releaseTriggered = false
+            }
+        } else if (!isRefreshing && pullPx > 0f && !releaseTriggered) {
+            // Keep tracking while user drags; reset happens on release.
+        }
+    }
+
+    val connection = remember(isRefreshing, triggerPx, maxPullPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isRefreshing || pullPx <= 0f || available.y >= 0f) return Offset.Zero
+                val consumedY = available.y.coerceAtLeast(-pullPx)
+                pullPx = (pullPx + consumedY).coerceAtLeast(0f)
+                return Offset(0f, consumedY)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (isRefreshing || source != NestedScrollSource.UserInput || available.y <= 0f) {
+                    return Offset.Zero
+                }
+                releaseTriggered = false
+                val damped = available.y * 0.55f
+                pullPx = (pullPx + damped).coerceIn(0f, maxPullPx)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!isRefreshing && pullPx >= triggerPx) {
+                    pullPx = triggerPx * 0.75f
+                    releaseTriggered = true
+                    onRefresh()
+                } else if (!isRefreshing) {
+                    pullPx = 0f
+                    releaseTriggered = false
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(modifier.fillMaxSize().nestedScroll(connection)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (!reducedMotion) {
+                        translationY = pullPx * 0.45f
+                    }
+                },
+        ) {
+            content()
+        }
+
+        val showIndicator = isRefreshing || pullPx > 12f
+        if (showIndicator) {
+            val indicatorOffsetY = if (isRefreshing) {
+                with(density) { (topIndicatorOffset + 8.dp).toPx() }.roundToInt()
+            } else {
+                (with(density) { topIndicatorOffset.toPx() } + (pullPx * 0.55f) - with(density) { 24.dp.toPx() }).roundToInt()
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, indicatorOffsetY) }
+                    .clip(IrisTheme.shapes.pill)
+                    .background(colors.surfaceElevated)
+                    .buttonRim(IrisTheme.shapes.pill, if (colors.isDark) 0.16f else 0.7f)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isRefreshing) {
+                    IrisLoadingSpinner(size = 16.dp, color = colors.content, strokeWidth = 2.dp)
+                    IrisText("Syncing...", style = IrisTheme.typography.caption, color = colors.content)
+                } else {
+                    val ready = pullPx >= triggerPx
+                    IrisText(
+                        if (ready) "Release to refresh" else "Pull to refresh",
+                        style = IrisTheme.typography.caption,
+                        color = if (ready) colors.content else colors.contentSecondary,
+                    )
+                }
+            }
         }
     }
 }
