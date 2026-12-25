@@ -1,7 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val googleWebClientId: String = localProps.getProperty("GOOGLE_WEB_CLIENT_ID", "")
+    .trim()
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.jenil.expensetracker"
@@ -14,6 +24,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         androidResources.localeFilters += arrayOf("en")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     buildTypes {
@@ -29,6 +40,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -42,5 +54,9 @@ dependencies {
     implementation(project(":iris-ui"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(libs.play.services.auth)
     testImplementation("junit:junit:4.13.2")
 }

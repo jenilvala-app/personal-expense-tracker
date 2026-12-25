@@ -201,6 +201,7 @@ fun ExpenseDialog(
     message: String? = null,
     dismissText: String? = "Cancel",
     destructive: Boolean = false,
+    onDismissButtonClick: (() -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = IrisTheme.colors
@@ -283,7 +284,7 @@ fun ExpenseDialog(
                             text = dismissText,
                             color = colors.content,
                             modifier = Modifier.weight(1f),
-                            onClick = onDismissRequest,
+                            onClick = onDismissButtonClick ?: onDismissRequest,
                         )
                     }
                     DialogActionPill(

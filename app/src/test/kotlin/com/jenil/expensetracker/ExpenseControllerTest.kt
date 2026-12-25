@@ -2,6 +2,7 @@ package com.jenil.expensetracker
 
 import com.jenil.expensetracker.data.ExpenseRepository
 import com.jenil.expensetracker.data.UserPreferences
+import com.jenil.expensetracker.domain.AccountMode
 import com.jenil.expensetracker.domain.AccountType
 import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.domain.TransactionType
@@ -161,11 +162,53 @@ class ExpenseControllerTest {
         assertEquals("Today, 9:05 AM", DateFormatting.formatEntryTimestamp(todayMs, today, ist))
         assertEquals("Yesterday, 9:30 PM", DateFormatting.formatEntryTimestamp(yesterdayMs, today, ist))
     }
+
+    @Test
+    fun guestCanLoginWithGoogleWithoutLosingExistingEntries() {
+        val prefs = InMemoryUserPreferences()
+        val repo = ExpenseRepository(InMemoryExpenseStorage())
+        repo.ensureDefaultCategories()
+        val nowMs = LocalDateTime.of(2026, 12, 25, 12, 0).atZone(ist).toInstant().toEpochMilli()
+        val controller = ExpenseController(repo, prefs, { ist }, { today }, { nowMs })
+
+        controller.continueAsGuest()
+        controller.completeFirstSetup("1000", "500")
+        controller.saveEntry(
+            editingId = null,
+            type = TransactionType.DEBIT,
+            amountRaw = "50",
+            account = AccountType.CASH,
+            toAccount = null,
+            categoryId = "cat_tea_snacks",
+            note = "tea",
+            dateTimeMillis = nowMs,
+        )
+        assertTrue(controller.state.authState.isGuest)
+        assertEquals(45_000L, controller.state.balances.cashBalancePaise)
+        val countBefore = controller.state.transactions.size
+
+        // Guest logs in later -> keeps all entries and balances
+        controller.completeGoogleLogin(email = "jenil@example.com", driveAuthorized = true)
+        assertTrue(controller.state.authState.isGoogleSignedIn)
+        assertEquals("jenil@example.com", controller.state.authState.email)
+        assertTrue(controller.state.authState.driveAuthorized)
+        assertEquals(countBefore, controller.state.transactions.size)
+        assertEquals(45_000L, controller.state.balances.cashBalancePaise)
+
+        // Logout in Phase 5 returns to Guest without losing entries (Drive wipe waits for Phase 6)
+        controller.logoutGoogle()
+        assertTrue(controller.state.authState.isGuest)
+        assertNull(controller.state.authState.email)
+        assertEquals(countBefore, controller.state.transactions.size)
+    }
 }
 
 private class InMemoryUserPreferences : UserPreferences {
     private var completed = false
     private var lastAccount = AccountType.UPI
+    private var mode = AccountMode.GUEST
+    private var email: String? = null
+    private var driveAuthorized = false
 
     override fun isSetupCompleted(): Boolean = completed
     override fun setSetupCompleted(completed: Boolean) {
@@ -175,5 +218,20 @@ private class InMemoryUserPreferences : UserPreferences {
     override fun getLastUsedAccount(): AccountType = lastAccount
     override fun setLastUsedAccount(account: AccountType) {
         lastAccount = account
+    }
+
+    override fun getAccountMode(): AccountMode = mode
+    override fun setAccountMode(mode: AccountMode) {
+        this.mode = mode
+    }
+
+    override fun getSignedInEmail(): String? = email
+    override fun setSignedInEmail(email: String?) {
+        this.email = email
+    }
+
+    override fun isDriveAuthorized(): Boolean = driveAuthorized
+    override fun setDriveAuthorized(authorized: Boolean) {
+        this.driveAuthorized = authorized
     }
 }

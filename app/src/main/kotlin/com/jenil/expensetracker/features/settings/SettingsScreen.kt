@@ -7,8 +7,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.jenil.expensetracker.domain.AuthState
+import com.jenil.expensetracker.ui.components.ExpenseDialog
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
@@ -17,15 +23,25 @@ import dev.irisui.content.IrisListIcon
 import dev.irisui.content.IrisListItem
 import dev.irisui.content.IrisSectionHeader
 import dev.irisui.core.IrisIcons
+import dev.irisui.core.IrisText
+import dev.irisui.core.IrisTheme
 
 /** Screen 8: Settings — account, backup, categories, reminder, export, delete data. */
 @Composable
 fun SettingsScreen(
+    authState: AuthState,
+    isAuthBusy: Boolean,
+    authError: String?,
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
+    onLoginWithGoogle: () -> Unit,
+    onLogout: () -> Unit,
     onOpenCategories: () -> Unit,
 ) {
+    val colors = IrisTheme.colors
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -44,20 +60,62 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 dividerStart = 56.dp,
             ) {
-                item {
-                    IrisListItem(
-                        headline = "Account",
-                        supporting = "Google login or Guest (Phase 5)",
-                        leading = { IrisListIcon(IrisIcons.Person, ExpenseSemanticColors.Total) },
-                    )
+                if (authState.isGoogleSignedIn) {
+                    item {
+                        IrisListItem(
+                            headline = authState.email.orEmpty(),
+                            supporting = if (authState.driveAuthorized) {
+                                "Signed in · Drive permission granted"
+                            } else {
+                                "Signed in"
+                            },
+                            leading = { IrisListIcon(IrisIcons.Person, ExpenseSemanticColors.Income) },
+                        )
+                    }
+                    item {
+                        IrisListItem(
+                            headline = "Log out",
+                            supporting = "Your entries stay on this phone until Drive backup is added in Phase 6",
+                            leading = { IrisListIcon(IrisIcons.Back, ExpenseSemanticColors.Warning) },
+                            onClick = { showLogoutConfirm = true },
+                        )
+                    }
+                } else {
+                    item {
+                        IrisListItem(
+                            headline = "Guest: not backed up",
+                            supporting = "Data is stored only on this phone",
+                            leading = { IrisListIcon(IrisIcons.Person, ExpenseSemanticColors.Warning) },
+                        )
+                    }
+                    item {
+                        IrisListItem(
+                            headline = if (isAuthBusy) "Signing in..." else "Login with Google",
+                            supporting = "Keep all your existing entries and enable Drive backup",
+                            leading = { IrisListIcon(ExpenseIcons.Cloud, ExpenseSemanticColors.Total) },
+                            showChevron = !isAuthBusy,
+                            enabled = !isAuthBusy,
+                            onClick = onLoginWithGoogle,
+                        )
+                    }
                 }
                 item {
                     IrisListItem(
                         headline = "Google Drive backup",
-                        supporting = "Hidden app data backup (Phase 6)",
+                        supporting = "Automatic backup & restore arrives in Phase 6",
                         leading = { IrisListIcon(ExpenseIcons.Cloud, ExpenseSemanticColors.Backup) },
                     )
                 }
+            }
+        }
+        if (!authError.isNullOrBlank()) {
+            item {
+                IrisText(
+                    text = authError,
+                    style = IrisTheme.typography.caption,
+                    color = colors.destructive,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                )
             }
         }
         item { IrisSectionHeader("App") }
@@ -113,4 +171,17 @@ fun SettingsScreen(
             }
         }
     }
+
+    ExpenseDialog(
+        visible = showLogoutConfirm,
+        onDismissRequest = { showLogoutConfirm = false },
+        title = "Log out?",
+        message = "Your local entries will stay on this phone until Drive backup is added in Phase 6.",
+        confirmText = "Log out",
+        dismissText = "Cancel",
+        onConfirm = {
+            showLogoutConfirm = false
+            onLogout()
+        },
+    )
 }

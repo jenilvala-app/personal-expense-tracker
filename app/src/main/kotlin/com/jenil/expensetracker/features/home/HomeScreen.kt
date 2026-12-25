@@ -62,6 +62,7 @@ fun HomeScreen(
         item {
             TabLargeTitle(
                 title = "Home",
+                subtitle = if (uiState.authState.isGuest) "Guest: not backed up" else null,
                 scrollOffset = scrollOffset,
             )
         }

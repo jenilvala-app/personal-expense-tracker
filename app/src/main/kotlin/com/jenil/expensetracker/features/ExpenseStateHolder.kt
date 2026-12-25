@@ -2,7 +2,9 @@ package com.jenil.expensetracker.features
 
 import com.jenil.expensetracker.data.ExpenseRepository
 import com.jenil.expensetracker.data.UserPreferences
+import com.jenil.expensetracker.domain.AccountMode
 import com.jenil.expensetracker.domain.AccountType
+import com.jenil.expensetracker.domain.AuthState
 import com.jenil.expensetracker.domain.BalanceSummary
 import com.jenil.expensetracker.domain.Category
 import com.jenil.expensetracker.domain.ExpenseTransaction
@@ -15,6 +17,7 @@ import java.util.UUID
 /** Snapshot of state consumed by Home, First Setup, and Add/Edit screens. */
 data class ExpenseUiState(
     val setupCompleted: Boolean = false,
+    val authState: AuthState = AuthState(),
     val lastUsedAccount: AccountType = AccountType.UPI,
     val balances: BalanceSummary = BalanceSummary(0L, 0L, 0L, 0L, 0L),
     val spentTodayPaise: Long = 0L,
@@ -201,6 +204,35 @@ class ExpenseController(
         state = buildState(undoDeletedId = null, undoMessage = null)
     }
 
+    fun continueAsGuest() {
+        preferences.setAccountMode(AccountMode.GUEST)
+        preferences.setSignedInEmail(null)
+        preferences.setDriveAuthorized(false)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    /**
+     * Transitions the account to Google mode without touching local SQLite entries,
+     * so a Guest who logs in later keeps all existing entries.
+     */
+    fun completeGoogleLogin(email: String, driveAuthorized: Boolean) {
+        preferences.setAccountMode(AccountMode.GOOGLE)
+        preferences.setSignedInEmail(email)
+        preferences.setDriveAuthorized(driveAuthorized)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    /**
+     * Logs out of Google mode in Phase 5.
+     * Local data is preserved here until Phase 6 adds Drive backup and unsynced-data confirmation.
+     */
+    fun logoutGoogle() {
+        preferences.setAccountMode(AccountMode.GUEST)
+        preferences.setSignedInEmail(null)
+        preferences.setDriveAuthorized(false)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
     fun dismissUndo() {
         if (state.undoDeletedId != null) {
             state = state.copy(undoDeletedId = null, undoMessage = null)
@@ -220,8 +252,14 @@ class ExpenseController(
         val spentToday = MoneyRules.filterByRange(transactions, todayRange)
             .filter { it.type == TransactionType.DEBIT }
             .sumOf { it.amountPaise }
+        val authState = AuthState(
+            mode = preferences.getAccountMode(),
+            email = preferences.getSignedInEmail(),
+            driveAuthorized = preferences.isDriveAuthorized(),
+        )
         return ExpenseUiState(
             setupCompleted = preferences.isSetupCompleted(),
+            authState = authState,
             lastUsedAccount = preferences.getLastUsedAccount(),
             balances = balances,
             spentTodayPaise = spentToday,
