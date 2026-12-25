@@ -47,12 +47,12 @@ import com.jenil.expensetracker.domain.MoneyRules
 import com.jenil.expensetracker.domain.TransactionType
 import com.jenil.expensetracker.features.SaveEntryResult
 import com.jenil.expensetracker.features.setup.sanitizeMoneyInput
-import com.jenil.expensetracker.ui.components.ExpenseDialog
 import com.jenil.expensetracker.ui.components.ExpensePrimaryButton
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import com.jenil.expensetracker.ui.theme.TransactionVisuals
 import dev.irisui.buttons.IrisIconButton
+import dev.irisui.buttons.IrisSecondaryButton
 import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisGroupedList
 import dev.irisui.content.IrisListIcon
@@ -67,6 +67,7 @@ import dev.irisui.navigation.IrisChip
 import dev.irisui.navigation.IrisLargeTitleScaffold
 import dev.irisui.navigation.IrisSegmentedTabs
 import dev.irisui.navigation.titleScrollOffset
+import dev.irisui.popups.IrisDialog
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -442,25 +443,35 @@ fun AddEditEntryScreen(
                     item { Spacer(Modifier.height(8.dp)) }
                 }
 
-                // Matte footer pinned cleanly above the keyboard so Save is always 1 tap away.
-                Box(
+                // ColorOS footer pinned above the keyboard: side-by-side Delete + Save in Edit mode.
+                Row(
                     Modifier
                         .fillMaxWidth()
                         .background(colors.background)
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (isEditing) {
+                        IrisSecondaryButton(
+                            text = "Delete",
+                            onClick = { showDeleteConfirm = true },
+                            leadingIcon = IrisIcons.Trash,
+                            contentColor = colors.destructive,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     ExpensePrimaryButton(
                         text = if (isEditing) "Save changes" else "Save",
                         onClick = { attemptSave(allowNegative = false) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
 
         val warning = negativeWarning
-        ExpenseDialog(
+        IrisDialog(
             visible = warning != null,
             onDismissRequest = { negativeWarning = null },
             title = "Balance will go below zero",
@@ -475,7 +486,7 @@ fun AddEditEntryScreen(
             },
         )
 
-        ExpenseDialog(
+        IrisDialog(
             visible = showDeleteConfirm,
             onDismissRequest = { showDeleteConfirm = false },
             title = "Delete entry?",

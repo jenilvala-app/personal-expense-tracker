@@ -13,6 +13,9 @@ val googleWebClientId: String = localProps.getProperty("GOOGLE_WEB_CLIENT_ID", "
     .trim()
     .replace("\"", "\\\"")
 
+val releaseKeystorePath: String? = System.getenv("RELEASE_KEYSTORE_FILE")
+    ?: localProps.getProperty("RELEASE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.jenil.expensetracker"
     compileSdk = 37
@@ -22,14 +25,29 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         androidResources.localeFilters += arrayOf("en")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+    }
+
+    signingConfigs {
+        if (releaseKeystorePath != null && file(releaseKeystorePath).exists()) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                    ?: localProps.getProperty("RELEASE_KEYSTORE_PASSWORD", "")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                    ?: localProps.getProperty("RELEASE_KEY_ALIAS", "")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                    ?: localProps.getProperty("RELEASE_KEY_PASSWORD", "")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

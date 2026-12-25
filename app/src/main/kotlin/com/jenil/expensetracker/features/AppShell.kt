@@ -81,6 +81,9 @@ import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
+import dev.irisui.effects.LocalBackdrop
+import dev.irisui.effects.backdropSource
+import dev.irisui.effects.rememberBackdrop
 import dev.irisui.navigation.IrisBottomNavPill
 import dev.irisui.navigation.IrisPageHost
 import dev.irisui.navigation.IrisScaffold
@@ -764,9 +767,12 @@ private fun MainTabsShell(
     val titleStart = with(density) { 40.dp.toPx() }
     val titleEnd = with(density) { 72.dp.toPx() }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val showUndo = uiState.undoDeletedId != null && uiState.undoMessage != null
+    val undoBackdrop = rememberBackdrop()
 
     Box(Modifier.fillMaxSize()) {
         IrisScaffold(
+            modifier = if (showUndo) Modifier.backdropSource(undoBackdrop) else Modifier,
             topBar = {
                 IrisTopBar(
                     title = selectedTab.label,
@@ -864,18 +870,20 @@ private fun MainTabsShell(
         }
 
         AnimatedVisibility(
-            visible = uiState.undoDeletedId != null && uiState.undoMessage != null,
+            visible = showUndo,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 84.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
         ) {
-            UndoToastPill(
-                message = uiState.undoMessage.orEmpty(),
-                onUndo = onUndoDelete,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalBackdrop provides undoBackdrop) {
+                UndoToastPill(
+                    message = uiState.undoMessage.orEmpty(),
+                    onUndo = onUndoDelete,
+                )
+            }
         }
     }
 }

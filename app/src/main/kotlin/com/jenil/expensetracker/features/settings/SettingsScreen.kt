@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.AuthState
 import com.jenil.expensetracker.domain.DateFormatting
-import com.jenil.expensetracker.ui.components.ExpenseDialog
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
@@ -34,6 +33,7 @@ import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.inputs.IrisSwitch
+import dev.irisui.popups.IrisDialog
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -298,7 +298,7 @@ fun SettingsScreen(
         }
     }
 
-    ExpenseDialog(
+    IrisDialog(
         visible = showLogoutConfirm,
         onDismissRequest = { showLogoutConfirm = false },
         title = if (hasUnsyncedChanges) "Unsynced changes!" else "Log out?",
@@ -316,10 +316,11 @@ fun SettingsScreen(
         },
     )
 
-    ExpenseDialog(
+    IrisDialog(
         visible = showExportDialog,
         onDismissRequest = { showExportDialog = false },
         title = "Export CSV",
+        message = "Choose the date range to export and open in a spreadsheet.",
         confirmText = "Export",
         dismissText = "Cancel",
         onConfirm = {
@@ -327,46 +328,42 @@ fun SettingsScreen(
             onExportCsv(exportStart, exportEnd)
         },
         content = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                IrisText(
-                    "Choose the date range to export and open in a spreadsheet.",
-                    style = IrisTheme.typography.bodySmall,
-                    color = colors.contentSecondary,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IrisCard(
-                        modifier = Modifier.weight(1f),
-                        color = colors.surfaceElevated,
-                        onClick = {
-                            pickDate(exportStart) { chosen ->
-                                exportStart = chosen
-                                if (exportEnd.isBefore(chosen)) exportEnd = chosen
-                            }
-                        },
-                    ) {
-                        IrisText("Start", style = IrisTheme.typography.caption, color = colors.contentSecondary)
-                        IrisText(exportStart.format(dateDisplayFmt), style = IrisTheme.typography.label)
-                    }
-                    IrisCard(
-                        modifier = Modifier.weight(1f),
-                        color = colors.surfaceElevated,
-                        onClick = {
-                            pickDate(exportEnd) { chosen ->
-                                if (chosen.isBefore(exportStart)) exportStart = chosen
-                                exportEnd = chosen
-                            }
-                        },
-                    ) {
-                        IrisText("End", style = IrisTheme.typography.caption, color = colors.contentSecondary)
-                        IrisText(exportEnd.format(dateDisplayFmt), style = IrisTheme.typography.label)
-                    }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                IrisCard(
+                    modifier = Modifier.weight(1f),
+                    color = colors.surfaceElevated,
+                    onClick = {
+                        pickDate(exportStart) { chosen ->
+                            exportStart = chosen
+                            if (exportEnd.isBefore(chosen)) exportEnd = chosen
+                        }
+                    },
+                ) {
+                    IrisText("Start", style = IrisTheme.typography.caption, color = colors.contentSecondary)
+                    IrisText(exportStart.format(dateDisplayFmt), style = IrisTheme.typography.label)
+                }
+                IrisCard(
+                    modifier = Modifier.weight(1f),
+                    color = colors.surfaceElevated,
+                    onClick = {
+                        pickDate(exportEnd) { chosen ->
+                            if (chosen.isBefore(exportStart)) exportStart = chosen
+                            exportEnd = chosen
+                        }
+                    },
+                ) {
+                    IrisText("End", style = IrisTheme.typography.caption, color = colors.contentSecondary)
+                    IrisText(exportEnd.format(dateDisplayFmt), style = IrisTheme.typography.label)
                 }
             }
         },
     )
 
-    // Two-step confirmation for Delete all data (Section 7, Phase 7).
-    ExpenseDialog(
+    // Two-step frosted glass confirmation for Delete all data (Section 7, Phase 7).
+    IrisDialog(
         visible = showDeleteStep1,
         onDismissRequest = { showDeleteStep1 = false },
         title = "Delete all data?",
@@ -384,7 +381,7 @@ fun SettingsScreen(
         },
     )
 
-    ExpenseDialog(
+    IrisDialog(
         visible = showDeleteStep2,
         onDismissRequest = { showDeleteStep2 = false },
         title = "Final confirmation",

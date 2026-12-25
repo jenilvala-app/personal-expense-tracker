@@ -23,8 +23,7 @@ import dev.irisui.effects.IrisOverscrollFactory
 import dev.irisui.ui.IrisApp
 
 /**
- * Vivid semantic icon colors paired with Neutral Monochrome chrome
- * (matching the coloros17-iris-liquid-glass design system).
+ * Vivid ColorOS 17 semantic icon colors paired with Neutral Monochrome chrome.
  */
 @Immutable
 object ExpenseSemanticColors {
@@ -48,29 +47,28 @@ object ExpenseSemanticColors {
 val LocalReducedMotion = compositionLocalOf { false }
 
 /**
- * Neutral Monochrome Liquid Glass palette — light variant.
- * Canvas `#F0F1F2`, matte cards `#FFFFFF`, neutral chrome `#E6000000`, light dialog scrim (`0.22f`).
+ * Iris UI Kit light palette matched to ColorOS UI Catalog with neutral monochrome chrome.
  */
 fun expenseLightColors(): IrisColors = IrisColors(
     isDark = false,
     background = Color(0xFFF0F1F2),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFE6E7EA),
-    field = Color(0xFFE6E7EA),
-    glass = Color(0xC7FFFFFF), // #FFFFFF @ 0.78f
-    sheet = Color(0xFFF7F7F8),
+    surfaceVariant = Color(0xFFE8E8EC),
+    field = Color(0xFFE6E6EA),
+    glass = Color(0xFFFFFFFF),
+    sheet = Color(0xFFF5F5F8),
     dialog = Color(0xFFFFFFFF),
     content = Color(0xE6000000),
     contentSecondary = Color(0x8A000000),
-    contentTertiary = Color(0x47000000),
-    divider = Color(0x1C000000),
+    contentTertiary = Color(0x42000000),
+    divider = Color(0x1F000000),
     accent = Color(0xE6000000),
     onAccent = Color(0xFFFFFFFF),
     destructive = Color(0xFFDB382C),
     switchTrackOff = Color(0x29000000),
-    pressOverlay = Color(0x14000000),
-    scrim = Color(0x38000000), // ~22% dim, zero blur behind dialogs
+    pressOverlay = Color(0x1F000000),
+    scrim = Color(0x66000000), // Authentic Iris dialog/sheet scrim (light)
     rimHighlight = Color(0xCCFFFFFF),
     rimShade = Color(0x14000000),
     accentText = Color(0xE6000000),
@@ -78,42 +76,41 @@ fun expenseLightColors(): IrisColors = IrisColors(
     contentSecondaryVariant = Color(0x66000000),
     contentQuaternary = Color(0x14000000),
     trackEmpty = Color(0x1F000000),
-    anchorHighlight = Color(0x12000000),
+    anchorHighlight = Color(0x14000000),
     destructiveContainer = Color(0xFFEB3B2F),
 )
 
 /**
- * Neutral Monochrome Liquid Glass palette — dark OLED variant.
- * Canvas `#000000`, matte cards `#1A1A1C`, neutral chrome `#FFFFFF`, light dialog scrim (`0.22f`).
+ * Iris UI Kit dark OLED palette matched to ColorOS UI Catalog with neutral monochrome chrome.
  */
 fun expenseDarkColors(): IrisColors = IrisColors(
     isDark = true,
     background = Color(0xFF000000),
-    surface = Color(0xFF1A1A1C),
-    surfaceElevated = Color(0xFF242428),
-    surfaceVariant = Color(0xFF2C2C30),
-    field = Color(0xFF202024),
-    glass = Color(0x29FFFFFF), // #FFFFFF @ 0.16f
-    sheet = Color(0xFF141414),
-    dialog = Color(0xFF202024),
-    content = Color(0xFFFFFFFF),
-    contentSecondary = Color(0x99FFFFFF),
+    surface = Color(0x1AFFFFFF), // Measured 10% white cards on pure black OLED
+    surfaceElevated = Color(0xFF2B2B2B),
+    surfaceVariant = Color(0xFF303030),
+    field = Color(0xFF1F1F1F),
+    glass = Color(0xFF1B1B1B),
+    sheet = Color(0xFF171717),
+    dialog = Color(0xFF232323),
+    content = Color(0xE6FFFFFF),
+    contentSecondary = Color(0x8AFFFFFF),
     contentTertiary = Color(0x4DFFFFFF),
-    divider = Color(0x26FFFFFF),
+    divider = Color(0x33FFFFFF),
     accent = Color(0xFFFFFFFF),
     onAccent = Color(0xFF000000),
     destructive = Color(0xFFFF6C61),
-    switchTrackOff = Color(0x3DFFFFFF),
-    pressOverlay = Color(0x24FFFFFF),
-    scrim = Color(0x38000000), // ~22% dim, zero blur behind dialogs
+    switchTrackOff = Color(0x40FFFFFF),
+    pressOverlay = Color(0x33FFFFFF),
+    scrim = Color(0x99000000), // Authentic Iris dialog/sheet scrim (dark)
     rimHighlight = Color(0x33FFFFFF),
     rimShade = Color(0x26FFFFFF),
     accentText = Color(0xFFFFFFFF),
     contentVariant = Color(0xB8FFFFFF),
     contentSecondaryVariant = Color(0x66FFFFFF),
     contentQuaternary = Color(0x26FFFFFF),
-    trackEmpty = Color(0x2EFFFFFF),
-    anchorHighlight = Color(0x24FFFFFF),
+    trackEmpty = Color(0x33FFFFFF),
+    anchorHighlight = Color(0x26FFFFFF),
     destructiveContainer = Color(0xFFEB493D),
 )
 
@@ -143,8 +140,8 @@ private fun isAnimatorScaleZero(context: Context): Boolean = runCatching {
 }.getOrDefault(false)
 
 /**
- * Shared app root configuring ColorOS 17 Iris physics, Neutral Monochrome tokens,
- * reduced-motion observation, quiet haptics, overscroll, and the popup layer.
+ * Shared app root configuring ColorOS 17 Iris physics, glass dialogs/sheets/menus,
+ * neutral monochrome tokens, reduced-motion observation, quiet haptics, and overscroll.
  */
 @Composable
 fun ExpenseTheme(

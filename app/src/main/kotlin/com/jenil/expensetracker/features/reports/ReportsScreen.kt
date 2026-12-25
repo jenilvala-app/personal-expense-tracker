@@ -49,8 +49,8 @@ import dev.irisui.buttons.IconButtonStyle
 import dev.irisui.buttons.IrisIconButton
 import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisDivider
+import dev.irisui.content.IrisIconTile
 import dev.irisui.content.IrisSectionHeader
-import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
@@ -345,15 +345,11 @@ private fun SpentAccountCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(IrisTheme.shapes.small)
-                    .background(iconTint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                IrisIcon(icon, null, tint = iconTint, size = 16.dp)
-            }
+            IrisIconTile(
+                icon = icon,
+                color = iconTint,
+                size = 28.dp,
+            )
             IrisText(label, style = IrisTheme.typography.caption, color = colors.contentSecondary)
         }
         Spacer(Modifier.height(8.dp))

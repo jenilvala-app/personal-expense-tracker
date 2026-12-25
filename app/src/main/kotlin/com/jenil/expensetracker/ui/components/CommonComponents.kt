@@ -1,38 +1,26 @@
 package com.jenil.expensetracker.ui.components
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,27 +33,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.mutableFloatStateOf
-import dev.irisui.inputs.IrisLoadingSpinner
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalDensity
+import com.jenil.expensetracker.domain.DateFormatting
+import com.jenil.expensetracker.domain.ExpenseTransaction
+import com.jenil.expensetracker.domain.TransactionType
+import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
+import com.jenil.expensetracker.ui.theme.LocalReducedMotion
+import com.jenil.expensetracker.ui.theme.TransactionVisuals
 import dev.irisui.content.IrisCard
+import dev.irisui.content.IrisIconTile
 import dev.irisui.content.IrisListItem
-import dev.irisui.core.IrisEasing
 import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
-import dev.irisui.core.OverlayPortal
 import dev.irisui.effects.GlassDefaults
 import dev.irisui.effects.IrisHaptic
 import dev.irisui.effects.TouchDragAxes
@@ -75,16 +63,14 @@ import dev.irisui.effects.irisClickable
 import dev.irisui.effects.persistentGlow
 import dev.irisui.effects.touchGlow
 import dev.irisui.effects.touchMotion
-import com.jenil.expensetracker.domain.DateFormatting
-import com.jenil.expensetracker.domain.ExpenseTransaction
-import com.jenil.expensetracker.domain.TransactionType
-import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
-import com.jenil.expensetracker.ui.theme.LocalReducedMotion
-import com.jenil.expensetracker.ui.theme.TransactionVisuals
+import dev.irisui.inputs.IrisLoadingSpinner
+import dev.irisui.popups.IrisDialogContainer
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
- * Pure monochrome primary pill button using ColorOS 17 Iris physics.
- * Avoids the blue-tinted gradient shift in Iris's default `fabGradient` when accent is near-black.
+ * Pure monochrome primary pill button matching Iris primary button geometry, rim, and glow
+ * without the blue-tinted gradient shift in Iris's default `fabGradient`.
  */
 @Composable
 fun ExpensePrimaryButton(
@@ -93,6 +79,7 @@ fun ExpensePrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
+    glow: Boolean = true,
 ) {
     val colors = IrisTheme.colors
     val reducedMotion = LocalReducedMotion.current
@@ -105,8 +92,8 @@ fun ExpensePrimaryButton(
             .then(motionMod)
             .clip(shape)
             .background(colors.accent)
-            .buttonRim(shape, if (colors.isDark) 0.24f else 0.16f)
-            .touchGlow(strength = if (reducedMotion) 0f else 0.22f, enabled = enabled && !reducedMotion)
+            .buttonRim(shape, if (colors.isDark) 0.28f else 0.16f)
+            .touchGlow(strength = if (reducedMotion || !glow) 0f else 0.26f, enabled = enabled && !reducedMotion && glow)
             .irisClickable(onClick, enabled)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -116,41 +103,6 @@ fun ExpensePrimaryButton(
                 IrisIcon(leadingIcon, null, tint = colors.onAccent, size = 20.dp)
             }
             IrisText(text, style = IrisTheme.typography.button, color = colors.onAccent, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-/** Neutral matte secondary pill button with Iris press & drag feel. */
-@Composable
-fun ExpenseSecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    leadingIcon: ImageVector? = null,
-) {
-    val colors = IrisTheme.colors
-    val reducedMotion = LocalReducedMotion.current
-    val shape = IrisTheme.shapes.pill
-    val motionMod = if (reducedMotion) Modifier else Modifier.touchMotion(enabled = enabled, shape = shape, highlightAlpha = 0f)
-    Box(
-        modifier
-            .defaultMinSize(minHeight = 50.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .then(motionMod)
-            .clip(shape)
-            .background(colors.surfaceVariant)
-            .buttonRim(shape, if (colors.isDark) 0.14f else 0.8f)
-            .touchGlow(strength = if (reducedMotion) 0f else 0.14f, enabled = enabled && !reducedMotion)
-            .irisClickable(onClick, enabled)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (leadingIcon != null) {
-                IrisIcon(leadingIcon, null, tint = colors.content, size = 20.dp)
-            }
-            IrisText(text, style = IrisTheme.typography.button, color = colors.content, textAlign = TextAlign.Center)
         }
     }
 }
@@ -173,10 +125,10 @@ fun ExpensePlusButton(
     } else {
         Modifier.persistentGlow(
             color = if (colors.isDark) Color.White else Color.Black,
-            spread = 8.dp,
+            spread = 10.dp,
             offsetY = 2.dp,
-            alpha = if (colors.isDark) 0.22f else 0.16f,
-            halfWidth = 20.dp,
+            alpha = if (colors.isDark) 0.28f else 0.16f,
+            halfWidth = 21.dp * (size.value / 56f),
         )
     }
     Box(
@@ -186,185 +138,90 @@ fun ExpensePlusButton(
             .then(glowMod)
             .clip(shape)
             .background(colors.accent)
-            .buttonRim(shape, if (colors.isDark) 0.28f else 0.18f)
-            .touchGlow(strength = if (reducedMotion) 0f else 0.26f, radius = 70.dp, enabled = !reducedMotion)
+            .buttonRim(shape, if (colors.isDark) 0.32f else 0.18f)
+            .touchGlow(strength = if (reducedMotion) 0f else 0.3f, radius = 70.dp, enabled = !reducedMotion)
             .irisClickable(onClick, haptic = IrisHaptic.Tap),
         contentAlignment = Alignment.Center,
     ) {
-        IrisIcon(icon, contentDescription, tint = colors.onAccent, size = size * 0.44f)
+        IrisIcon(icon, contentDescription, tint = colors.onAccent, size = size * 0.46f)
     }
 }
 
 /**
- * Dim-only modal dialog matching the design policy:
- * zero blur behind confirmation dialogs, light 0.22f scrim, solid matte surface card.
+ * Authentic frosted-glass Iris dialog built directly on [IrisDialogContainer] for the rare
+ * case where the left button performs a separate action (e.g. Guest warning → "Login with Google").
+ * Matches Iris `DialogButton` metrics, `buttonRim`, `touchGlow`, and `touchMotion` exactly.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExpenseDialog(
+fun IrisGlassActionDialog(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     title: String,
     confirmText: String,
     onConfirm: () -> Unit,
+    dismissText: String,
+    onDismissButtonClick: () -> Unit,
     modifier: Modifier = Modifier,
-    message: String? = null,
-    dismissText: String? = "Cancel",
     destructive: Boolean = false,
-    onDismissButtonClick: (() -> Unit)? = null,
-    content: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = IrisTheme.colors
-    val reducedMotion = LocalReducedMotion.current
-    val enterSpec: AnimationSpec<Float> = if (reducedMotion) tween(70) else spring(dampingRatio = 0.84f, stiffness = 420f)
-    val exitSpec: AnimationSpec<Float> = tween(if (reducedMotion) 60 else 160, easing = IrisEasing.Accelerate)
-    val progress = remember { Animatable(0f) }
-    var shown by remember { mutableStateOf(visible) }
-    LaunchedEffect(visible) {
-        if (visible) {
-            shown = true
-            progress.animateTo(1f, enterSpec)
-        } else {
-            progress.animateTo(0f, exitSpec)
-            shown = false
-        }
-    }
-    if (!shown) return
-
-    OverlayPortal {
-        BackHandler(enabled = visible) { onDismissRequest() }
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-                    .background(colors.scrim)
-                    .pointerInput(Unit) { detectTapGestures { onDismissRequest() } },
+    IrisDialogContainer(visible, onDismissRequest, modifier) {
+        Column(
+            Modifier.padding(top = 22.67.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IrisText(
+                title,
+                Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+                style = IrisTheme.typography.dialogTitle,
+                textAlign = TextAlign.Center,
             )
-            Column(
-                modifier
-                    .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(
-                        WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom),
-                    )
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                    .graphicsLayer {
-                        val p = progress.value
-                        alpha = p.coerceIn(0f, 1f)
-                        if (!reducedMotion) {
-                            translationY = (1f - p) * 48.dp.toPx()
-                            val s = 0.92f + 0.08f * p
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin(0.5f, 1f)
-                        }
-                    }
-                    .fillMaxWidth()
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .clip(IrisTheme.shapes.dialog)
-                    .background(colors.dialog)
-                    .padding(top = 22.dp, bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.padding(horizontal = 24.dp).fillMaxWidth(), content = content)
+            Spacer(Modifier.height(22.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IrisText(
-                    title,
-                    Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
-                    style = IrisTheme.typography.dialogTitle,
-                    textAlign = TextAlign.Center,
+                IrisGlassDialogPill(
+                    text = dismissText,
+                    textColor = colors.content,
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismissButtonClick,
                 )
-                if (message != null) {
-                    IrisText(
-                        message,
-                        Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp).fillMaxWidth(),
-                        style = IrisTheme.typography.bodySmall,
-                        color = colors.contentSecondary,
-                    )
-                }
-                if (content != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Column(Modifier.padding(horizontal = 24.dp).fillMaxWidth(), content = content)
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (dismissText != null) {
-                        DialogActionPill(
-                            text = dismissText,
-                            color = colors.content,
-                            modifier = Modifier.weight(1f),
-                            onClick = onDismissButtonClick ?: onDismissRequest,
-                        )
-                    }
-                    DialogActionPill(
-                        text = confirmText,
-                        color = if (destructive) colors.destructive else colors.onAccent,
-                        containerColor = if (destructive) colors.surfaceVariant else colors.accent,
-                        modifier = Modifier.weight(1f),
-                        onClick = onConfirm,
-                    )
-                }
+                IrisGlassDialogPill(
+                    text = confirmText,
+                    textColor = if (destructive) colors.destructive else colors.content,
+                    modifier = Modifier.weight(1f),
+                    onClick = onConfirm,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DialogActionPill(
+private fun IrisGlassDialogPill(
     text: String,
-    color: Color,
+    textColor: Color,
     modifier: Modifier = Modifier,
-    containerColor: Color = IrisTheme.colors.surfaceVariant,
     onClick: () -> Unit,
 ) {
-    val reducedMotion = LocalReducedMotion.current
-    val shape = IrisTheme.shapes.pill
-    val motionMod = if (reducedMotion) Modifier else Modifier.touchMotion(shape = shape, highlightAlpha = 0f)
+    val colors = IrisTheme.colors
+    val tint = if (colors.isDark) Color.White else Color.Black
     Box(
         modifier
             .height(44.dp)
-            .then(motionMod)
-            .clip(shape)
-            .background(containerColor)
+            .touchMotion(shape = IrisTheme.shapes.pill, highlightAlpha = 0f)
+            .clip(IrisTheme.shapes.pill)
+            .background(tint.copy(alpha = 0.25f))
+            .buttonRim(IrisTheme.shapes.pill, if (colors.isDark) 0.14f else 0.8f)
+            .touchGlow()
             .irisClickable(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        IrisText(text, style = IrisTheme.typography.body, color = color)
-    }
-}
-
-/** Matte placeholder card used for empty Phase 1 screen slots. */
-@Composable
-fun PlaceholderCard(
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    iconTint: Color = IrisTheme.colors.contentSecondary,
-) {
-    val colors = IrisTheme.colors
-    IrisCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (icon != null) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(IrisTheme.shapes.small)
-                        .background(iconTint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    IrisIcon(icon, null, tint = iconTint, size = 22.dp)
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                IrisText(title, style = IrisTheme.typography.headline)
-                IrisText(subtitle, style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
-            }
-        }
+        IrisText(text, style = IrisTheme.typography.body, color = textColor)
     }
 }
 
@@ -424,8 +281,7 @@ fun TabLargeTitle(
 }
 
 /**
- * Reusable ledger row for Home (and History in Phase 4).
- * Uses matte `IrisListItem` (no drag claiming) with a colorful semantic icon badge.
+ * Reusable ledger row for Home and History with vivid Iris solid icon tile (`IrisIconTile`).
  */
 @Composable
 fun TransactionRow(
@@ -456,15 +312,11 @@ fun TransactionRow(
         supporting = subtitle,
         modifier = modifier,
         leading = {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(IrisTheme.shapes.small)
-                    .background(iconTint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                IrisIcon(TransactionVisuals.iconFor(entry), null, tint = iconTint, size = 19.dp)
-            }
+            IrisIconTile(
+                icon = TransactionVisuals.iconFor(entry),
+                color = iconTint,
+                size = 36.dp,
+            )
         },
         trailing = {
             IrisText(
@@ -484,6 +336,7 @@ fun TransactionRow(
 
 /**
  * Floating Liquid Glass capsule shown briefly after deleting an entry so the user can Undo.
+ * Placed inside `IrisScaffold`'s overlay layer so `LocalBackdrop` blurs the list underneath it.
  */
 @Composable
 fun UndoToastPill(
@@ -498,8 +351,7 @@ fun UndoToastPill(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .glass(shape, GlassDefaults.bottomBar())
+            .glass(shape, GlassDefaults.popup())
             .clip(shape)
             .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -532,8 +384,7 @@ fun UndoToastPill(
 }
 
 /**
- * Neutral monochrome ColorOS-styled pull-to-refresh container using `NestedScrollConnection`
- * (no Material3 dependencies). Triggers [onRefresh] when pulled past the threshold at list top.
+ * Frosted glass pull-to-refresh container using `NestedScrollConnection` (zero Material3 widgets).
  */
 @Composable
 fun ExpensePullToRefresh(
@@ -554,13 +405,11 @@ fun ExpensePullToRefresh(
 
     LaunchedEffect(isRefreshing, releaseTriggered) {
         if (!isRefreshing && releaseTriggered) {
-            kotlinx.coroutines.delay(180L)
+            delay(180L)
             if (!isRefreshing) {
                 pullPx = 0f
                 releaseTriggered = false
             }
-        } else if (!isRefreshing && pullPx > 0f && !releaseTriggered) {
-            // Keep tracking while user drags; reset happens on release.
         }
     }
 
@@ -625,9 +474,8 @@ fun ExpensePullToRefresh(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset { IntOffset(0, indicatorOffsetY) }
+                    .glass(IrisTheme.shapes.pill, GlassDefaults.toolbarButton())
                     .clip(IrisTheme.shapes.pill)
-                    .background(colors.surfaceElevated)
-                    .buttonRim(IrisTheme.shapes.pill, if (colors.isDark) 0.16f else 0.7f)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

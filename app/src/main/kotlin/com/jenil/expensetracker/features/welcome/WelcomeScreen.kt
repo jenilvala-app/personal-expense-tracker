@@ -24,16 +24,16 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.jenil.expensetracker.ui.components.ExpenseDialog
 import com.jenil.expensetracker.ui.components.ExpensePrimaryButton
-import com.jenil.expensetracker.ui.components.ExpenseSecondaryButton
+import com.jenil.expensetracker.ui.components.IrisGlassActionDialog
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
+import dev.irisui.buttons.IrisSecondaryButton
 import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.navigation.IrisScaffold
 
-/** Screen 1: Welcome — choose Google login or Guest (with data-loss warning dialog). */
+/** Screen 1: Welcome — choose Google login or Guest (with frosted glass Iris warning dialog). */
 @Composable
 fun WelcomeScreen(
     isAuthBusy: Boolean,
@@ -90,7 +90,7 @@ fun WelcomeScreen(
                         enabled = !isAuthBusy,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    ExpenseSecondaryButton(
+                    IrisSecondaryButton(
                         text = "Use as Guest",
                         onClick = { showGuestWarning = true },
                         enabled = !isAuthBusy,
@@ -100,8 +100,8 @@ fun WelcomeScreen(
             }
         }
 
-        // Exact warning copy required by Section 7 (Phase 5) using dim-only modal dialog.
-        ExpenseDialog(
+        // Authentic frosted-glass Iris dialog with exact warning text from Section 7 (Phase 5).
+        IrisGlassActionDialog(
             visible = showGuestWarning,
             onDismissRequest = { showGuestWarning = false },
             title = "Use as Guest?",
@@ -111,25 +111,23 @@ fun WelcomeScreen(
                 showGuestWarning = false
                 onConfirmGuest()
             },
-            content = {
-                BasicText(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.content)) {
-                            append("Warning: ")
-                        }
-                        append("You are using the app as a Guest. Your data is saved only on this phone. If you delete the app, clear app data, or lose your phone, ")
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.content)) {
-                            append("your data is gone forever.")
-                        }
-                    },
-                    style = IrisTheme.typography.bodySmall.copy(color = colors.contentSecondary),
-                )
-            },
-            // If user taps "Login with Google" instead of dismissing silently:
             onDismissButtonClick = {
                 showGuestWarning = false
                 onContinueWithGoogle()
             },
-        )
+        ) {
+            BasicText(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.content)) {
+                        append("Warning: ")
+                    }
+                    append("You are using the app as a Guest. Your data is saved only on this phone. If you delete the app, clear app data, or lose your phone, ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.content)) {
+                        append("your data is gone forever.")
+                    }
+                },
+                style = IrisTheme.typography.bodySmall.copy(color = colors.contentSecondary),
+            )
+        }
     }
 }

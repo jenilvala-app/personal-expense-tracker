@@ -32,8 +32,8 @@ import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisGroupedList
+import dev.irisui.content.IrisIconTile
 import dev.irisui.content.IrisSectionHeader
-import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 
@@ -118,15 +118,11 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(
-                            Modifier
-                                .size(38.dp)
-                                .clip(IrisTheme.shapes.small)
-                                .background(ExpenseSemanticColors.Spend.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            IrisIcon(ExpenseIcons.Rupee, null, tint = ExpenseSemanticColors.Spend, size = 20.dp)
-                        }
+                        IrisIconTile(
+                            icon = ExpenseIcons.Rupee,
+                            color = ExpenseSemanticColors.Spend,
+                            size = 38.dp,
+                        )
                         Column {
                             IrisText("Spent today", style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
                             IrisText(
@@ -190,15 +186,11 @@ private fun AccountBalanceCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(IrisTheme.shapes.small)
-                    .background(iconTint.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                IrisIcon(icon, null, tint = iconTint, size = 16.dp)
-            }
+            IrisIconTile(
+                icon = icon,
+                color = iconTint,
+                size = 28.dp,
+            )
             IrisText(label, style = IrisTheme.typography.bodySmall, color = colors.contentSecondary)
         }
         Spacer(Modifier.height(8.dp))

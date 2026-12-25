@@ -10,31 +10,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.Category
-import com.jenil.expensetracker.ui.components.ExpenseDialog
-import com.jenil.expensetracker.ui.components.ExpenseSecondaryButton
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import dev.irisui.buttons.IrisIconButton
+import dev.irisui.buttons.IrisTextButton
 import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisGroupedList
-import dev.irisui.content.IrisListIcon
+import dev.irisui.content.IrisIconTile
 import dev.irisui.content.IrisListItem
 import dev.irisui.content.IrisSectionHeader
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
-import dev.irisui.inputs.IrisTextField
+import dev.irisui.inputs.IrisUnderlineTextField
 import dev.irisui.navigation.IrisBackButton
 import dev.irisui.navigation.IrisLargeTitleScaffold
 import dev.irisui.navigation.titleScrollOffset
+import dev.irisui.popups.IrisDialog
+import dev.irisui.popups.IrisInputDialog
 
-/** Screen 7: Categories — add, rename, and soft-delete categories (old entries keep their name). */
+/** Screen 7: Categories — add, rename, and soft-delete using authentic glass Iris dialogs. */
 @Composable
 fun CategoriesScreen(
     categories: List<Category>,
@@ -97,13 +101,19 @@ fun CategoriesScreen(
                 item {
                     IrisGroupedList(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        dividerStart = 56.dp,
+                        dividerStart = 68.dp,
                     ) {
                         for (category in categories) {
                             item {
                                 IrisListItem(
                                     headline = category.name,
-                                    leading = { IrisListIcon(IrisIcons.Grid, ExpenseSemanticColors.Categories) },
+                                    leading = {
+                                        IrisIconTile(
+                                            icon = IrisIcons.Grid,
+                                            color = ExpenseSemanticColors.Categories,
+                                            size = 34.dp,
+                                        )
+                                    },
                                     showChevron = true,
                                     onClick = {
                                         editingCategory = category
@@ -127,39 +137,38 @@ fun CategoriesScreen(
         }
     }
 
-    ExpenseDialog(
+    IrisInputDialog(
         visible = showAddDialog,
         onDismissRequest = { showAddDialog = false },
         title = "Add category",
+        message = addError,
+        value = newCategoryName,
+        onValueChange = {
+            newCategoryName = it
+            addError = null
+        },
+        placeholder = "Category name",
         confirmText = "Add",
-        onConfirm = {
-            val err = onAddCategory(newCategoryName)
+        maxLength = 32,
+        onConfirm = { typed ->
+            val err = onAddCategory(typed)
             if (err == null) {
                 showAddDialog = false
             } else {
                 addError = err
             }
         },
-        content = {
-            IrisTextField(
-                value = newCategoryName,
-                onValueChange = {
-                    newCategoryName = it
-                    addError = null
-                },
-                placeholder = "Category name",
-                isError = addError != null,
-                supportingText = addError,
-            )
-        },
     )
 
     val currentEdit = editingCategory
-    ExpenseDialog(
+    val renameFocus = remember { FocusRequester() }
+    IrisDialog(
         visible = currentEdit != null,
         onDismissRequest = { editingCategory = null },
         title = "Edit category",
+        message = renameError,
         confirmText = "Save",
+        confirmEnabled = renameText.isNotBlank(),
         onConfirm = {
             if (currentEdit != null) {
                 val err = onRenameCategory(currentEdit.id, renameText)
@@ -171,31 +180,38 @@ fun CategoriesScreen(
             }
         },
         content = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                IrisTextField(
+            LaunchedEffect(currentEdit?.id) {
+                runCatching { renameFocus.requestFocus() }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IrisUnderlineTextField(
                     value = renameText,
                     onValueChange = {
                         renameText = it
                         renameError = null
                     },
                     placeholder = "Category name",
-                    isError = renameError != null,
-                    supportingText = renameError,
+                    maxLength = 32,
+                    focusRequester = renameFocus,
                 )
-                ExpenseSecondaryButton(
+                IrisTextButton(
                     text = "Delete category",
+                    color = colors.destructive,
                     onClick = {
                         deleteTarget = currentEdit
                         editingCategory = null
                     },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
     )
 
     val toDelete = deleteTarget
-    ExpenseDialog(
+    IrisDialog(
         visible = toDelete != null,
         onDismissRequest = { deleteTarget = null },
         title = "Delete category?",
