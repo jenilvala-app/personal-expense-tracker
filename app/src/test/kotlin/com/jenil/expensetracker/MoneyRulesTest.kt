@@ -192,4 +192,11 @@ internal class InMemoryExpenseStorage : ExpenseStorage {
 
     override fun getAllCategories(includeDeleted: Boolean): List<Category> =
         cats.values.filter { includeDeleted || !it.deleted }
+
+    override fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>) {
+        cats.clear()
+        tx.clear()
+        categories.forEach { cats[it.id] = it }
+        transactions.forEach { tx[it.id] = it }
+    }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.AuthState
+import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.ui.components.ExpenseDialog
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
@@ -32,15 +33,29 @@ fun SettingsScreen(
     authState: AuthState,
     isAuthBusy: Boolean,
     authError: String?,
+    isSyncing: Boolean,
+    lastBackupAtMillis: Long?,
+    lastBackupError: String?,
+    hasUnsyncedChanges: Boolean,
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
     onLoginWithGoogle: () -> Unit,
+    onBackupNow: () -> Unit,
     onLogout: () -> Unit,
     onOpenCategories: () -> Unit,
 ) {
     val colors = IrisTheme.colors
     var showLogoutConfirm by remember { mutableStateOf(false) }
+
+    val backupStatusText = when {
+        isSyncing -> "Backing up..."
+        lastBackupAtMillis != null -> {
+            val base = "Last backup: ${DateFormatting.formatEntryTimestamp(lastBackupAtMillis)}"
+            if (hasUnsyncedChanges) "$base · pending changes" else base
+        }
+        else -> "Not backed up yet"
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -64,18 +79,24 @@ fun SettingsScreen(
                     item {
                         IrisListItem(
                             headline = authState.email.orEmpty(),
-                            supporting = if (authState.driveAuthorized) {
-                                "Signed in · Drive permission granted"
-                            } else {
-                                "Signed in"
-                            },
+                            supporting = "Google Drive backup active",
                             leading = { IrisListIcon(IrisIcons.Person, ExpenseSemanticColors.Income) },
                         )
                     }
                     item {
                         IrisListItem(
+                            headline = "Back up now",
+                            supporting = backupStatusText,
+                            leading = { IrisListIcon(ExpenseIcons.Cloud, ExpenseSemanticColors.Backup) },
+                            showChevron = !isSyncing,
+                            enabled = !isSyncing && !isAuthBusy,
+                            onClick = onBackupNow,
+                        )
+                    }
+                    item {
+                        IrisListItem(
                             headline = "Log out",
-                            supporting = "Your entries stay on this phone until Drive backup is added in Phase 6",
+                            supporting = "Clears local data on this phone",
                             leading = { IrisListIcon(IrisIcons.Back, ExpenseSemanticColors.Warning) },
                             onClick = { showLogoutConfirm = true },
                         )
@@ -99,13 +120,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-                item {
-                    IrisListItem(
-                        headline = "Google Drive backup",
-                        supporting = "Automatic backup & restore arrives in Phase 6",
-                        leading = { IrisListIcon(ExpenseIcons.Cloud, ExpenseSemanticColors.Backup) },
-                    )
-                }
             }
         }
         if (!authError.isNullOrBlank()) {
@@ -114,7 +128,17 @@ fun SettingsScreen(
                     text = authError,
                     style = IrisTheme.typography.caption,
                     color = colors.destructive,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (authState.isGoogleSignedIn && !lastBackupError.isNullOrBlank()) {
+            item {
+                IrisText(
+                    text = lastBackupError,
+                    style = IrisTheme.typography.caption,
+                    color = colors.destructive,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
                 )
             }
         }
@@ -175,10 +199,15 @@ fun SettingsScreen(
     ExpenseDialog(
         visible = showLogoutConfirm,
         onDismissRequest = { showLogoutConfirm = false },
-        title = "Log out?",
-        message = "Your local entries will stay on this phone until Drive backup is added in Phase 6.",
-        confirmText = "Log out",
+        title = if (hasUnsyncedChanges) "Unsynced changes!" else "Log out?",
+        message = if (hasUnsyncedChanges) {
+            "Some recent changes have not been backed up to Google Drive yet. Logging out will clear all local data from this phone, so those unsynced changes will be lost."
+        } else {
+            "Logging out will clear local data from this phone so another account does not get it. Your backup remains safe in Google Drive."
+        },
+        confirmText = if (hasUnsyncedChanges) "Log out anyway" else "Log out",
         dismissText = "Cancel",
+        destructive = hasUnsyncedChanges,
         onConfirm = {
             showLogoutConfirm = false
             onLogout()

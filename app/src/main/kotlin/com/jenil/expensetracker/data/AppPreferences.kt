@@ -16,6 +16,12 @@ interface UserPreferences {
     fun setSignedInEmail(email: String?)
     fun isDriveAuthorized(): Boolean
     fun setDriveAuthorized(authorized: Boolean)
+    fun getLastBackupAtMillis(): Long?
+    fun setLastBackupAtMillis(timestampMillis: Long?)
+    fun hasUnsyncedChanges(): Boolean
+    fun setHasUnsyncedChanges(unsynced: Boolean)
+    fun getLastBackupError(): String?
+    fun setLastBackupError(error: String?)
 }
 
 /** `SharedPreferences`-backed implementation of [UserPreferences]. */
@@ -59,6 +65,29 @@ class SharedPreferencesUserPreferences(context: Context) : UserPreferences {
         prefs.edit().putBoolean(KEY_DRIVE_AUTHORIZED, authorized).apply()
     }
 
+    override fun getLastBackupAtMillis(): Long? =
+        if (prefs.contains(KEY_LAST_BACKUP_AT)) prefs.getLong(KEY_LAST_BACKUP_AT, 0L) else null
+
+    override fun setLastBackupAtMillis(timestampMillis: Long?) {
+        prefs.edit().apply {
+            if (timestampMillis == null) remove(KEY_LAST_BACKUP_AT) else putLong(KEY_LAST_BACKUP_AT, timestampMillis)
+        }.apply()
+    }
+
+    override fun hasUnsyncedChanges(): Boolean =
+        prefs.getBoolean(KEY_HAS_UNSYNCED_CHANGES, false)
+
+    override fun setHasUnsyncedChanges(unsynced: Boolean) {
+        prefs.edit().putBoolean(KEY_HAS_UNSYNCED_CHANGES, unsynced).apply()
+    }
+
+    override fun getLastBackupError(): String? =
+        prefs.getString(KEY_LAST_BACKUP_ERROR, null)
+
+    override fun setLastBackupError(error: String?) {
+        prefs.edit().putString(KEY_LAST_BACKUP_ERROR, error).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "expense_tracker_prefs"
         const val KEY_SETUP_COMPLETED = "setup_completed"
@@ -66,5 +95,8 @@ class SharedPreferencesUserPreferences(context: Context) : UserPreferences {
         const val KEY_ACCOUNT_MODE = "account_mode"
         const val KEY_SIGNED_IN_EMAIL = "signed_in_email"
         const val KEY_DRIVE_AUTHORIZED = "drive_authorized"
+        const val KEY_LAST_BACKUP_AT = "last_backup_at"
+        const val KEY_HAS_UNSYNCED_CHANGES = "has_unsynced_changes"
+        const val KEY_LAST_BACKUP_ERROR = "last_backup_error"
     }
 }

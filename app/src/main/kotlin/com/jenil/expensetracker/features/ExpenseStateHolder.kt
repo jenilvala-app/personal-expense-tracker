@@ -26,6 +26,11 @@ data class ExpenseUiState(
     val categories: List<Category> = emptyList(),
     val undoDeletedId: String? = null,
     val undoMessage: String? = null,
+    val isSyncing: Boolean = false,
+    val lastBackupAtMillis: Long? = null,
+    val lastBackupError: String? = null,
+    val hasUnsyncedChanges: Boolean = false,
+    val localChangeVersion: Long = 0L,
 )
 
 /** Outcome of attempting to save a transaction entry. */
@@ -49,6 +54,9 @@ class ExpenseController(
     private val todayProvider: () -> LocalDate = { LocalDate.now(zoneProvider()) },
     private val nowMillisProvider: () -> Long = { System.currentTimeMillis() },
 ) {
+    private var isSyncing: Boolean = false
+    private var localChangeVersion: Long = 0L
+
     var state: ExpenseUiState = buildState(undoDeletedId = null, undoMessage = null)
         private set
 
@@ -83,6 +91,7 @@ class ExpenseController(
             dateTimeMillis = now,
         )
         preferences.setSetupCompleted(true)
+        markLocalChange()
         state = buildState(undoDeletedId = null, undoMessage = null)
         return null
     }
@@ -184,6 +193,7 @@ class ExpenseController(
         if (type != TransactionType.OPENING) {
             preferences.setLastUsedAccount(account)
         }
+        markLocalChange()
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
         return SaveEntryResult.Saved(saved)
     }
@@ -192,6 +202,7 @@ class ExpenseController(
         val deleted = repository.deleteTransaction(id) ?: return
         val label = deleted.note?.takeIf { it.isNotBlank() }
             ?: "Entry (${MoneyRules.formatInr(deleted.amountPaise)})"
+        markLocalChange()
         state = buildState(
             undoDeletedId = deleted.id,
             undoMessage = "Deleted $label",
@@ -201,6 +212,7 @@ class ExpenseController(
     fun undoLastDelete() {
         val id = state.undoDeletedId ?: return
         repository.restoreTransaction(id)
+        markLocalChange()
         state = buildState(undoDeletedId = null, undoMessage = null)
     }
 
@@ -222,15 +234,58 @@ class ExpenseController(
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
     }
 
+    fun setSyncInProgress(syncing: Boolean) {
+        isSyncing = syncing
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    fun onSyncSucceeded(
+        syncedAtMillis: Long,
+        changeVersionAtStart: Long,
+        restoredAnyActiveTransactions: Boolean,
+    ) {
+        isSyncing = false
+        preferences.setLastBackupAtMillis(syncedAtMillis)
+        preferences.setLastBackupError(null)
+        // Only clear the unsynced flag if no newer local edits happened while uploading.
+        if (localChangeVersion == changeVersionAtStart) {
+            preferences.setHasUnsyncedChanges(false)
+        }
+        if (restoredAnyActiveTransactions && !preferences.isSetupCompleted()) {
+            preferences.setSetupCompleted(true)
+        }
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    fun onSyncFailed(message: String) {
+        isSyncing = false
+        preferences.setLastBackupError(message)
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
     /**
-     * Logs out of Google mode in Phase 5.
-     * Local data is preserved here until Phase 6 adds Drive backup and unsynced-data confirmation.
+     * Logs out of Google and clears local data on the phone so another account cannot inherit it.
      */
-    fun logoutGoogle() {
+    fun logoutAndClearLocalData() {
+        repository.clearAllAndReseedDefaults()
+        preferences.setSetupCompleted(false)
+        preferences.setLastUsedAccount(AccountType.UPI)
         preferences.setAccountMode(AccountMode.GUEST)
         preferences.setSignedInEmail(null)
         preferences.setDriveAuthorized(false)
-        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        preferences.setLastBackupAtMillis(null)
+        preferences.setHasUnsyncedChanges(false)
+        preferences.setLastBackupError(null)
+        isSyncing = false
+        localChangeVersion = 0L
+        state = buildState(undoDeletedId = null, undoMessage = null)
+    }
+
+    private fun markLocalChange() {
+        localChangeVersion++
+        if (preferences.getAccountMode() == AccountMode.GOOGLE) {
+            preferences.setHasUnsyncedChanges(true)
+        }
     }
 
     fun dismissUndo() {
@@ -268,6 +323,11 @@ class ExpenseController(
             categories = categories,
             undoDeletedId = undoDeletedId,
             undoMessage = undoMessage,
+            isSyncing = isSyncing,
+            lastBackupAtMillis = preferences.getLastBackupAtMillis(),
+            lastBackupError = preferences.getLastBackupError(),
+            hasUnsyncedChanges = preferences.hasUnsyncedChanges(),
+            localChangeVersion = localChangeVersion,
         )
     }
 

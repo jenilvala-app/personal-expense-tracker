@@ -20,6 +20,7 @@ interface ExpenseStorage {
     fun getAllTransactions(includeDeleted: Boolean): List<ExpenseTransaction>
     fun insertCategoryIfAbsent(category: Category)
     fun getAllCategories(includeDeleted: Boolean): List<Category>
+    fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>)
 }
 
 /**
@@ -126,4 +127,15 @@ class ExpenseRepository(
 
     fun calculateAccountBalancePaise(account: AccountType): Long =
         MoneyRules.calculateAccountBalancePaise(listTransactions(includeDeleted = false), account)
+
+    fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>) {
+        storage.replaceAllData(categories, transactions)
+    }
+
+    fun clearAllAndReseedDefaults() {
+        storage.replaceAllData(
+            categories = DefaultCategories.seed(clockMillis()),
+            transactions = emptyList(),
+        )
+    }
 }

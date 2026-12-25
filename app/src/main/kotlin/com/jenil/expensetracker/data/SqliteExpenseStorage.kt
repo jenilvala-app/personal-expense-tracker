@@ -121,6 +121,43 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
         return results
     }
 
+    override fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(Categories.TABLE, null, null)
+            db.delete(Transactions.TABLE, null, null)
+            for (category in categories) {
+                val values = ContentValues().apply {
+                    put(Categories.COL_ID, category.id)
+                    put(Categories.COL_NAME, category.name)
+                    put(Categories.COL_UPDATED_AT, category.updatedAtMillis)
+                    put(Categories.COL_DELETED, if (category.deleted) 1 else 0)
+                }
+                db.insertWithOnConflict(Categories.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            for (entry in transactions) {
+                val values = ContentValues().apply {
+                    put(Transactions.COL_ID, entry.id)
+                    put(Transactions.COL_TYPE, entry.type.dbValue)
+                    put(Transactions.COL_AMOUNT_PAISE, entry.amountPaise)
+                    put(Transactions.COL_ACCOUNT, entry.account.dbValue)
+                    if (entry.toAccount != null) put(Transactions.COL_TO_ACCOUNT, entry.toAccount.dbValue) else putNull(Transactions.COL_TO_ACCOUNT)
+                    if (entry.categoryId != null) put(Transactions.COL_CATEGORY_ID, entry.categoryId) else putNull(Transactions.COL_CATEGORY_ID)
+                    if (entry.note != null) put(Transactions.COL_NOTE, entry.note) else putNull(Transactions.COL_NOTE)
+                    put(Transactions.COL_DATE_TIME, entry.dateTimeMillis)
+                    put(Transactions.COL_CREATED_AT, entry.createdAtMillis)
+                    put(Transactions.COL_UPDATED_AT, entry.updatedAtMillis)
+                    put(Transactions.COL_DELETED, if (entry.deleted) 1 else 0)
+                }
+                db.insertWithOnConflict(Transactions.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     private fun Cursor.readTransaction(): ExpenseTransaction {
         val toAccountIdx = getColumnIndexOrThrow(Transactions.COL_TO_ACCOUNT)
         val categoryIdx = getColumnIndexOrThrow(Transactions.COL_CATEGORY_ID)

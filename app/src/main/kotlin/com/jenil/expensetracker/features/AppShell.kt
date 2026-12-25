@@ -45,7 +45,10 @@ import com.jenil.expensetracker.features.reports.ReportsScreen
 import com.jenil.expensetracker.features.settings.SettingsScreen
 import com.jenil.expensetracker.features.setup.FirstSetupScreen
 import com.jenil.expensetracker.features.welcome.WelcomeScreen
+import com.jenil.expensetracker.services.BackupSyncCoordinator
+import com.jenil.expensetracker.services.BackupSyncResult
 import com.jenil.expensetracker.services.GoogleAuthService
+import com.jenil.expensetracker.services.HttpGoogleDriveClient
 import com.jenil.expensetracker.ui.components.ExpensePlusButton
 import com.jenil.expensetracker.ui.components.UndoToastPill
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
@@ -75,7 +78,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /**
  * Top-level navigation shell connecting all 8 screens with SQLite persistence,
- * Google login / Guest mode, and ColorOS 17 critically-damped transitions.
+ * Google login / Guest mode, Drive appDataFolder sync/restore, and ColorOS 17 transitions.
  */
 @Composable
 fun AppShell() {
@@ -83,23 +86,33 @@ fun AppShell() {
     val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
 
+    val repository = remember(context) { ExpenseDatabaseProvider.getRepository(context) }
     val controller = remember(context) {
         ExpenseController(
-            repository = ExpenseDatabaseProvider.getRepository(context),
+            repository = repository,
             preferences = SharedPreferencesUserPreferences(context),
         )
     }
     val authService = remember { GoogleAuthService() }
+    val syncCoordinator = remember(repository) {
+        BackupSyncCoordinator(
+            repository = repository,
+            remoteClient = HttpGoogleDriveClient(),
+        )
+    }
 
     var uiState by remember { mutableStateOf(controller.state) }
     var isAuthBusy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var cachedAccessToken by remember { mutableStateOf<String?>(null) }
     var pendingAuthEmail by remember { mutableStateOf<String?>(null) }
-    var onAuthSucceededCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var onPostLoginNoBackupCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun syncState() {
         uiState = controller.state
     }
+
+    val runDriveSyncRef = remember { arrayOfNulls<(String?, Boolean, (() -> Unit)?) -> Unit>(1) }
 
     val driveResolutionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -111,27 +124,130 @@ fun AppShell() {
         if (hostActivity == null || email == null) return@rememberLauncherForActivityResult
         if (activityResult.resultCode != Activity.RESULT_OK) {
             authError = "Drive permission was cancelled. Please try again."
-            onAuthSucceededCallback = null
+            onPostLoginNoBackupCallback = null
             return@rememberLauncherForActivityResult
         }
         when (val outcome = authService.handleAuthorizationResult(hostActivity, email, activityResult.data)) {
             is GoogleAuthOutcome.SignedIn -> {
+                cachedAccessToken = outcome.accessToken
                 controller.completeGoogleLogin(outcome.email, outcome.driveAuthorized)
                 syncState()
                 authError = null
-                onAuthSucceededCallback?.invoke()
+                val callback = onPostLoginNoBackupCallback
+                onPostLoginNoBackupCallback = null
+                runDriveSyncRef[0]?.invoke(outcome.accessToken, false, callback)
             }
-            GoogleAuthOutcome.Cancelled -> authError = "Drive permission was cancelled."
+            GoogleAuthOutcome.Cancelled -> {
+                authError = "Drive permission was cancelled."
+                onPostLoginNoBackupCallback = null
+            }
             GoogleAuthOutcome.NotConfigured -> {
                 authError = "Google login is not configured yet. Add GOOGLE_WEB_CLIENT_ID to local.properties and rebuild."
+                onPostLoginNoBackupCallback = null
             }
-            is GoogleAuthOutcome.Error -> authError = outcome.message
+            is GoogleAuthOutcome.Error -> {
+                authError = outcome.message
+                onPostLoginNoBackupCallback = null
+            }
             is GoogleAuthOutcome.NeedsResolution -> Unit
         }
-        onAuthSucceededCallback = null
     }
 
-    fun startGoogleLogin(onSuccess: (() -> Unit)? = null) {
+    fun runDriveSync(tokenOverride: String?, allowRetryAuth: Boolean, onDoneNoBackup: (() -> Unit)?) {
+        val email = controller.state.authState.email
+        val hostActivity = activity
+        if (!controller.state.authState.isGoogleSignedIn || email.isNullOrBlank() || hostActivity == null) {
+            onDoneNoBackup?.invoke()
+        } else if (!controller.state.isSyncing) {
+            val changeVersionAtStart = controller.state.localChangeVersion
+            controller.setSyncInProgress(true)
+            syncState()
+            scope.launch {
+                val token = tokenOverride ?: cachedAccessToken ?: run {
+                    when (val auth = authService.authorizeDriveAppData(hostActivity, email)) {
+                        is GoogleAuthOutcome.SignedIn -> {
+                            cachedAccessToken = auth.accessToken
+                            auth.accessToken
+                        }
+                        is GoogleAuthOutcome.NeedsResolution -> {
+                            controller.onSyncFailed("Please grant Google Drive permission to back up.")
+                            syncState()
+                            val sender = auth.resolutionIntentSender as IntentSender
+                            pendingAuthEmail = email
+                            onPostLoginNoBackupCallback = onDoneNoBackup
+                            driveResolutionLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                            return@launch
+                        }
+                        GoogleAuthOutcome.Cancelled -> {
+                            controller.onSyncFailed("Drive permission cancelled.")
+                            syncState()
+                            onDoneNoBackup?.invoke()
+                            return@launch
+                        }
+                        GoogleAuthOutcome.NotConfigured -> {
+                            controller.onSyncFailed("Google login is not configured.")
+                            syncState()
+                            onDoneNoBackup?.invoke()
+                            return@launch
+                        }
+                        is GoogleAuthOutcome.Error -> {
+                            controller.onSyncFailed(auth.message)
+                            syncState()
+                            onDoneNoBackup?.invoke()
+                            return@launch
+                        }
+                    }
+                }
+
+                if (token.isNullOrBlank()) {
+                    controller.onSyncFailed("Could not obtain Drive access token.")
+                    syncState()
+                    onDoneNoBackup?.invoke()
+                    return@launch
+                }
+
+                when (val result = syncCoordinator.sync(token)) {
+                    is BackupSyncResult.Success -> {
+                        controller.onSyncSucceeded(
+                            syncedAtMillis = result.syncedAtMillis,
+                            changeVersionAtStart = changeVersionAtStart,
+                            restoredAnyActiveTransactions = result.restoredAnyActiveTransactions,
+                        )
+                        syncState()
+                        // If remote backup had no entries yet, continue onboarding flow (e.g. First setup).
+                        if (!controller.state.setupCompleted) {
+                            onDoneNoBackup?.invoke()
+                        }
+                    }
+                    BackupSyncResult.Unauthorized -> {
+                        cachedAccessToken = null
+                        if (allowRetryAuth) {
+                            controller.setSyncInProgress(false)
+                            syncState()
+                            runDriveSyncRef[0]?.invoke(null, false, onDoneNoBackup)
+                        } else {
+                            controller.onSyncFailed("Session expired. Tap Back up now to sign in again.")
+                            syncState()
+                            onDoneNoBackup?.invoke()
+                        }
+                    }
+                    is BackupSyncResult.Blocked -> {
+                        controller.onSyncFailed(result.message)
+                        syncState()
+                        // Never move past Welcome into an empty setup that might confuse the user if Drive file is blocked.
+                    }
+                    is BackupSyncResult.Error -> {
+                        controller.onSyncFailed(result.message)
+                        syncState()
+                        onDoneNoBackup?.invoke()
+                    }
+                }
+            }
+        }
+    }
+    runDriveSyncRef[0] = ::runDriveSync
+
+    fun startGoogleLogin(onDoneNoBackup: (() -> Unit)? = null) {
         val hostActivity = activity ?: run {
             authError = "Could not open Google login right now."
             return
@@ -139,16 +255,19 @@ fun AppShell() {
         if (isAuthBusy) return
         authError = null
         isAuthBusy = true
-        onAuthSucceededCallback = onSuccess
+        onPostLoginNoBackupCallback = onDoneNoBackup
         scope.launch {
             when (val outcome = authService.signInAndRequestDriveScope(hostActivity)) {
                 is GoogleAuthOutcome.SignedIn -> {
                     isAuthBusy = false
+                    cachedAccessToken = outcome.accessToken
                     controller.completeGoogleLogin(outcome.email, outcome.driveAuthorized)
                     syncState()
                     authError = null
-                    onAuthSucceededCallback?.invoke()
-                    onAuthSucceededCallback = null
+                    val callback = onPostLoginNoBackupCallback
+                    onPostLoginNoBackupCallback = null
+                    // Sync immediately after login (downloads Drive backup FIRST before any upload).
+                    runDriveSync(outcome.accessToken, false, callback)
                 }
                 is GoogleAuthOutcome.NeedsResolution -> {
                     val sender = outcome.resolutionIntentSender as IntentSender
@@ -158,17 +277,17 @@ fun AppShell() {
                 GoogleAuthOutcome.Cancelled -> {
                     isAuthBusy = false
                     authError = "Google login was cancelled."
-                    onAuthSucceededCallback = null
+                    onPostLoginNoBackupCallback = null
                 }
                 GoogleAuthOutcome.NotConfigured -> {
                     isAuthBusy = false
                     authError = "Google login isn't set up yet. Add GOOGLE_WEB_CLIENT_ID to local.properties and rebuild."
-                    onAuthSucceededCallback = null
+                    onPostLoginNoBackupCallback = null
                 }
                 is GoogleAuthOutcome.Error -> {
                     isAuthBusy = false
                     authError = outcome.message
-                    onAuthSucceededCallback = null
+                    onPostLoginNoBackupCallback = null
                 }
             }
         }
@@ -176,10 +295,26 @@ fun AppShell() {
 
     fun logoutGoogle() {
         authError = null
-        controller.logoutGoogle()
+        cachedAccessToken = null
+        controller.logoutAndClearLocalData()
         syncState()
         val hostActivity = activity ?: return
         scope.launch { authService.signOut(hostActivity) }
+    }
+
+    // Trigger sync when app opens if already signed in with Google.
+    LaunchedEffect(uiState.authState.isGoogleSignedIn) {
+        if (uiState.authState.isGoogleSignedIn && !uiState.isSyncing) {
+            runDriveSync(null, true, null)
+        }
+    }
+
+    // Trigger debounced sync shortly after local changes when signed in with Google.
+    LaunchedEffect(uiState.localChangeVersion) {
+        if (uiState.localChangeVersion > 0L && uiState.authState.isGoogleSignedIn) {
+            delay(2_500L)
+            runDriveSync(null, true, null)
+        }
     }
 
     // Auto-dismiss Undo capsule after 5 seconds.
@@ -196,10 +331,10 @@ fun AppShell() {
         IrisPageHost(onboardingStack) { route ->
             when (route) {
                 AppRoute.Welcome -> WelcomeScreen(
-                    isAuthBusy = isAuthBusy,
-                    authError = authError,
+                    isAuthBusy = isAuthBusy || uiState.isSyncing,
+                    authError = authError ?: uiState.lastBackupError,
                     onContinueWithGoogle = {
-                        startGoogleLogin(onSuccess = { onboardingStack.push(AppRoute.FirstSetup) })
+                        startGoogleLogin(onDoneNoBackup = { onboardingStack.push(AppRoute.FirstSetup) })
                     },
                     onConfirmGuest = {
                         authError = null
@@ -263,6 +398,7 @@ fun AppShell() {
                     onEditEntry = { id -> mainStack.push(AppRoute.AddEditEntry(entryId = id)) },
                     onOpenCategories = { mainStack.push(AppRoute.Categories) },
                     onLoginWithGoogle = { startGoogleLogin() },
+                    onBackupNow = { runDriveSync(null, true, null) },
                     onLogout = ::logoutGoogle,
                     onUndoDelete = {
                         controller.undoLastDelete()
@@ -283,6 +419,7 @@ private fun MainTabsShell(
     onEditEntry: (String) -> Unit,
     onOpenCategories: () -> Unit,
     onLoginWithGoogle: () -> Unit,
+    onBackupNow: () -> Unit,
     onLogout: () -> Unit,
     onUndoDelete: () -> Unit,
 ) {
@@ -357,10 +494,15 @@ private fun MainTabsShell(
                     authState = uiState.authState,
                     isAuthBusy = isAuthBusy,
                     authError = authError,
+                    isSyncing = uiState.isSyncing,
+                    lastBackupAtMillis = uiState.lastBackupAtMillis,
+                    lastBackupError = uiState.lastBackupError,
+                    hasUnsyncedChanges = uiState.hasUnsyncedChanges,
                     listState = settingsListState,
                     contentPadding = padding,
                     scrollOffset = currentScrollOffset,
                     onLoginWithGoogle = onLoginWithGoogle,
+                    onBackupNow = onBackupNow,
                     onLogout = onLogout,
                     onOpenCategories = onOpenCategories,
                 )

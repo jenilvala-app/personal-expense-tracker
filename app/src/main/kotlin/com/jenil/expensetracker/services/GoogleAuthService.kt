@@ -49,7 +49,9 @@ class GoogleAuthService(
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
-                GoogleIdTokenCredential.createFrom(credential.data).id
+                val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                googleCred.email?.takeIf { it.isNotBlank() }
+                    ?: return GoogleAuthOutcome.Error("Google account did not return an email address.")
             } else {
                 return GoogleAuthOutcome.Error("Unexpected sign-in response. Please try again.")
             }

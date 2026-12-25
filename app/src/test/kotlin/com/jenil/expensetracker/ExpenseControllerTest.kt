@@ -195,11 +195,12 @@ class ExpenseControllerTest {
         assertEquals(countBefore, controller.state.transactions.size)
         assertEquals(45_000L, controller.state.balances.cashBalancePaise)
 
-        // Logout in Phase 5 returns to Guest without losing entries (Drive wipe waits for Phase 6)
-        controller.logoutGoogle()
+        // Logout clears local data in Phase 6 so another account never inherits it.
+        controller.logoutAndClearLocalData()
         assertTrue(controller.state.authState.isGuest)
         assertNull(controller.state.authState.email)
-        assertEquals(countBefore, controller.state.transactions.size)
+        assertEquals(0, controller.state.transactions.size)
+        assertEquals(11, controller.state.categories.size)
     }
 }
 
@@ -209,6 +210,9 @@ private class InMemoryUserPreferences : UserPreferences {
     private var mode = AccountMode.GUEST
     private var email: String? = null
     private var driveAuthorized = false
+    private var lastBackupAt: Long? = null
+    private var unsynced = false
+    private var backupError: String? = null
 
     override fun isSetupCompleted(): Boolean = completed
     override fun setSetupCompleted(completed: Boolean) {
@@ -233,5 +237,20 @@ private class InMemoryUserPreferences : UserPreferences {
     override fun isDriveAuthorized(): Boolean = driveAuthorized
     override fun setDriveAuthorized(authorized: Boolean) {
         this.driveAuthorized = authorized
+    }
+
+    override fun getLastBackupAtMillis(): Long? = lastBackupAt
+    override fun setLastBackupAtMillis(timestampMillis: Long?) {
+        lastBackupAt = timestampMillis
+    }
+
+    override fun hasUnsyncedChanges(): Boolean = unsynced
+    override fun setHasUnsyncedChanges(unsynced: Boolean) {
+        this.unsynced = unsynced
+    }
+
+    override fun getLastBackupError(): String? = backupError
+    override fun setLastBackupError(error: String?) {
+        backupError = error
     }
 }
