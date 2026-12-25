@@ -213,12 +213,17 @@ private fun MainTabsShell(
                 )
 
                 MainTab.History -> HistoryScreen(
+                    transactions = uiState.transactions,
+                    categories = uiState.categories,
                     listState = historyListState,
                     contentPadding = padding,
                     scrollOffset = currentScrollOffset,
+                    onEditEntry = onEditEntry,
                 )
 
                 MainTab.Reports -> ReportsScreen(
+                    transactions = uiState.transactions,
+                    categories = uiState.categories,
                     listState = reportsListState,
                     contentPadding = padding,
                     scrollOffset = currentScrollOffset,

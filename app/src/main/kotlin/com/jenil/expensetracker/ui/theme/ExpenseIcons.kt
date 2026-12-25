@@ -176,4 +176,10 @@ object ExpenseIcons {
             moveTo(15.5f, 4.2f); lineTo(15.5f, 8f)
         }
     }
+
+    val ChevronLeft: ImageVector by lazy {
+        expenseIcon("ChevronLeft", strokeWidth = 1.8f) {
+            moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
+        }
+    }
 }
