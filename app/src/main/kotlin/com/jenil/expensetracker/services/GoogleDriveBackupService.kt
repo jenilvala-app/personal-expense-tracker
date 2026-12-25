@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.net.UnknownHostException
 
 /** Outcome of downloading `expense_backup.json` from Google Drive `appDataFolder`. */
@@ -64,12 +63,12 @@ class HttpGoogleDriveClient : DriveRemoteClient {
 
     override suspend fun downloadBackup(accessToken: String): DriveDownloadResult = withContext(Dispatchers.IO) {
         try {
-            val fileId = when (val lookup = findBackupFileId(accessToken)) {
-                is LookupResult.Found -> lookup.fileId
-                LookupResult.NotFound -> return@withContext DriveDownloadResult.NotFound
+            val fileIds = when (val lookup = findAllBackupFileIds(accessToken)) {
+                is LookupResult.Found -> lookup.fileIds
                 LookupResult.Unauthorized -> return@withContext DriveDownloadResult.Unauthorized
                 is LookupResult.Error -> return@withContext DriveDownloadResult.OfflineOrError(lookup.message)
             }
+            val fileId = fileIds.firstOrNull() ?: return@withContext DriveDownloadResult.NotFound
 
             val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId?alt=media", "GET", accessToken)
             try {
@@ -157,21 +156,41 @@ class HttpGoogleDriveClient : DriveRemoteClient {
 
     override suspend fun deleteBackup(accessToken: String): DriveDeleteResult = withContext(Dispatchers.IO) {
         try {
-            val fileId = when (val lookup = findBackupFileId(accessToken)) {
-                is LookupResult.Found -> lookup.fileId
-                LookupResult.NotFound -> return@withContext DriveDeleteResult.Deleted
-                LookupResult.Unauthorized -> return@withContext DriveDeleteResult.Unauthorized
-                is LookupResult.Error -> return@withContext DriveDeleteResult.OfflineOrError(lookup.message)
-            }
-            val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId", "DELETE", accessToken)
-            try {
-                when (val code = conn.responseCode) {
-                    in 200..299, 404 -> DriveDeleteResult.Deleted
-                    401 -> DriveDeleteResult.Unauthorized
-                    else -> DriveDeleteResult.OfflineOrError("Could not delete Drive backup (HTTP $code).")
+            // Delete ALL files inside this app's private appDataFolder (including any duplicate
+            // expense_backup.json copies created if two phones uploaded simultaneously).
+            var attempts = 0
+            while (attempts < 3) {
+                attempts++
+                val fileIds = when (val lookup = findAllBackupFileIds(accessToken)) {
+                    is LookupResult.Found -> lookup.fileIds
+                    LookupResult.Unauthorized -> return@withContext DriveDeleteResult.Unauthorized
+                    is LookupResult.Error -> return@withContext DriveDeleteResult.OfflineOrError(lookup.message)
                 }
-            } finally {
-                conn.disconnect()
+                if (fileIds.isEmpty()) {
+                    return@withContext DriveDeleteResult.Deleted
+                }
+                for (fileId in fileIds) {
+                    val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId", "DELETE", accessToken)
+                    try {
+                        when (val code = conn.responseCode) {
+                            in 200..299, 404 -> Unit
+                            401 -> return@withContext DriveDeleteResult.Unauthorized
+                            else -> return@withContext DriveDeleteResult.OfflineOrError("Could not delete Drive backup (HTTP $code).")
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+            }
+            // Final verification: ensure Drive appDataFolder is actually empty.
+            when (val verify = findAllBackupFileIds(accessToken)) {
+                is LookupResult.Found -> if (verify.fileIds.isEmpty()) {
+                    DriveDeleteResult.Deleted
+                } else {
+                    DriveDeleteResult.OfflineOrError("Some backup files could not be removed from Google Drive. Please try again.")
+                }
+                LookupResult.Unauthorized -> DriveDeleteResult.Unauthorized
+                is LookupResult.Error -> DriveDeleteResult.OfflineOrError(verify.message)
             }
         } catch (_: UnknownHostException) {
             DriveDeleteResult.OfflineOrError("No internet connection. Connect to delete Drive backup too.")
@@ -180,16 +199,16 @@ class HttpGoogleDriveClient : DriveRemoteClient {
         }
     }
 
-    private fun findBackupFileId(accessToken: String): LookupResult {
-        val query = URLEncoder.encode("name='$BACKUP_FILE_NAME' and trashed=false", "UTF-8")
-        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name)&q=$query"
+    private fun findAllBackupFileIds(accessToken: String): LookupResult {
+        // List without a `q` parameter so duplicate/trashed files and URL-encoding quirks can never hide a backup.
+        val url = "https://www.googleapis.com/drive/v3/files" +
+            "?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)"
         val conn = openConnection(url, "GET", accessToken)
         return try {
             when (val code = conn.responseCode) {
                 in 200..299 -> {
                     val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val fileId = extractJsonId(response)
-                    if (fileId != null) LookupResult.Found(fileId) else LookupResult.NotFound
+                    LookupResult.Found(extractAllJsonIds(response))
                 }
                 401 -> LookupResult.Unauthorized
                 else -> LookupResult.Error("Drive lookup failed (HTTP $code).")
@@ -207,18 +226,22 @@ class HttpGoogleDriveClient : DriveRemoteClient {
             setRequestProperty("Authorization", "Bearer $accessToken")
         }
 
-    private fun extractJsonId(json: String): String? =
-        ID_REGEX.find(json)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+    private fun extractJsonId(json: String): String? = extractAllJsonIds(json).firstOrNull()
 
     private sealed interface LookupResult {
-        data class Found(val fileId: String) : LookupResult
-        data object NotFound : LookupResult
+        data class Found(val fileIds: List<String>) : LookupResult
         data object Unauthorized : LookupResult
         data class Error(val message: String) : LookupResult
     }
 
-    private companion object {
-        val ID_REGEX = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"")
+    internal companion object {
+        private val ID_REGEX = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"")
+
+        internal fun extractAllJsonIds(json: String): List<String> =
+            ID_REGEX.findAll(json)
+                .mapNotNull { it.groupValues.getOrNull(1)?.takeIf { id -> id.isNotBlank() } }
+                .distinct()
+                .toList()
     }
 }
 

@@ -89,6 +89,8 @@ import dev.irisui.navigation.IrisTopBarDefaults
 import dev.irisui.navigation.NavItem
 import dev.irisui.navigation.rememberPageStack
 import dev.irisui.navigation.titleScrollOffset
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -140,6 +142,7 @@ fun AppShell() {
     var onPostLoginNoBackupCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isAppLocked by remember { mutableStateOf(controller.state.appLockEnabled) }
     var suppressNextAutoLock by remember { mutableStateOf(false) }
+    var activeSyncJob by remember { mutableStateOf<Job?>(null) }
 
     fun syncState() {
         uiState = controller.state
@@ -219,6 +222,7 @@ fun AppShell() {
     }
 
     fun runDriveSync(tokenOverride: String?, allowRetryAuth: Boolean, onDoneNoBackup: (() -> Unit)?) {
+        if (isDeletingAll) return
         val email = controller.state.authState.email
         val hostActivity = activity
         if (!controller.state.authState.isGoogleSignedIn || email.isNullOrBlank() || hostActivity == null) {
@@ -227,7 +231,7 @@ fun AppShell() {
             val changeVersionAtStart = controller.state.localChangeVersion
             controller.setSyncInProgress(true)
             syncState()
-            scope.launch {
+            activeSyncJob = scope.launch {
                 val token = tokenOverride ?: cachedAccessToken ?: run {
                     when (val auth = authService.authorizeDriveAppData(hostActivity, email)) {
                         is GoogleAuthOutcome.SignedIn -> {
@@ -426,7 +430,14 @@ fun AppShell() {
         settingsMessage = null
         authError = null
         isDeletingAll = true
+        val priorSyncJob = activeSyncJob
+        activeSyncJob = null
+        controller.setSyncInProgress(false)
+        syncState()
         scope.launch {
+            // Wait for any in-flight sync to stop before deleting from Drive,
+            // so it can never re-upload right after deletion finishes.
+            priorSyncJob?.cancelAndJoin()
             val email = controller.state.authState.email
             val hostActivity = activity
             if (controller.state.authState.isGoogleSignedIn && !email.isNullOrBlank() && hostActivity != null) {
@@ -502,7 +513,7 @@ fun AppShell() {
                 Lifecycle.Event.ON_RESUME -> {
                     controller.refresh()
                     syncState()
-                    if (!isAppLocked && controller.state.authState.isGoogleSignedIn && !controller.state.isSyncing) {
+                    if (!isAppLocked && !isDeletingAll && controller.state.authState.isGoogleSignedIn && !controller.state.isSyncing) {
                         runDriveSync(null, true, null)
                     }
                 }
@@ -514,10 +525,12 @@ fun AppShell() {
     }
 
     // Trigger debounced sync shortly after local changes when signed in with Google.
-    LaunchedEffect(uiState.localChangeVersion) {
-        if (uiState.localChangeVersion > 0L && uiState.authState.isGoogleSignedIn) {
+    LaunchedEffect(uiState.localChangeVersion, isDeletingAll) {
+        if (uiState.localChangeVersion > 0L && uiState.authState.isGoogleSignedIn && !isDeletingAll) {
             delay(2_500L)
-            runDriveSync(null, true, null)
+            if (!isDeletingAll) {
+                runDriveSync(null, true, null)
+            }
         }
     }
 

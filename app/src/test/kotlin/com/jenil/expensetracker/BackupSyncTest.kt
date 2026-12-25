@@ -172,6 +172,19 @@ class BackupSyncTest {
         assertEquals(listOf(opening.id), repo.listTransactions().map { it.id })
         assertFalse(repo.listTransactions().isEmpty())
     }
+
+    @Test
+    fun extractAllJsonIdsFindsMultipleDuplicateBackupFiles() {
+        val response = """
+            {"files":[
+              {"id":"id-newest","name":"expense_backup.json","modifiedTime":"2026-12-25T15:00:00Z"},
+              {"id":"id-duplicate-older","name":"expense_backup.json","modifiedTime":"2026-12-25T14:55:00Z"},
+              {"id":"id-newest","name":"expense_backup.json"}
+            ]}
+        """.trimIndent()
+        val ids = com.jenil.expensetracker.services.HttpGoogleDriveClient.extractAllJsonIds(response)
+        assertEquals(listOf("id-newest", "id-duplicate-older"), ids)
+    }
 }
 
 private class FakeDriveClient(
