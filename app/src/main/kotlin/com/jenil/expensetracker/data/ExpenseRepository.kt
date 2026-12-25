@@ -1,0 +1,129 @@
+package com.jenil.expensetracker.data
+
+import com.jenil.expensetracker.domain.AccountType
+import com.jenil.expensetracker.domain.BalanceSummary
+import com.jenil.expensetracker.domain.Category
+import com.jenil.expensetracker.domain.DefaultCategories
+import com.jenil.expensetracker.domain.EntryValidator
+import com.jenil.expensetracker.domain.ExpenseTransaction
+import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.domain.TransactionType
+import java.util.UUID
+
+/**
+ * Storage contract for transactions and categories so repositories and domain logic
+ * can be unit-tested on the JVM without requiring Android framework stubs.
+ */
+interface ExpenseStorage {
+    fun upsertTransaction(entry: ExpenseTransaction)
+    fun findTransactionById(id: String): ExpenseTransaction?
+    fun getAllTransactions(includeDeleted: Boolean): List<ExpenseTransaction>
+    fun insertCategoryIfAbsent(category: Category)
+    fun getAllCategories(includeDeleted: Boolean): List<Category>
+}
+
+/**
+ * Repository implementing CRUD, soft deletes, Undo restore, default category seeding,
+ * and balance calculation using Section 5 and Section 6 rules.
+ */
+class ExpenseRepository(
+    private val storage: ExpenseStorage,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
+) {
+    fun ensureDefaultCategories() {
+        val now = clockMillis()
+        for (category in DefaultCategories.seed(now)) {
+            storage.insertCategoryIfAbsent(category)
+        }
+    }
+
+    fun listCategories(includeDeleted: Boolean = false): List<Category> =
+        storage.getAllCategories(includeDeleted)
+
+    fun listTransactions(includeDeleted: Boolean = false): List<ExpenseTransaction> =
+        storage.getAllTransactions(includeDeleted)
+
+    fun getTransactionById(id: String): ExpenseTransaction? =
+        storage.findTransactionById(id)
+
+    fun addTransaction(
+        type: TransactionType,
+        amountPaise: Long,
+        account: AccountType,
+        dateTimeMillis: Long,
+        toAccount: AccountType? = null,
+        categoryId: String? = null,
+        note: String? = null,
+        id: String = idGenerator(),
+    ): ExpenseTransaction {
+        val now = clockMillis()
+        val entry = ExpenseTransaction(
+            id = id,
+            type = type,
+            amountPaise = amountPaise,
+            account = account,
+            toAccount = toAccount,
+            categoryId = categoryId,
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            dateTimeMillis = dateTimeMillis,
+            createdAtMillis = now,
+            updatedAtMillis = now,
+            deleted = false,
+        )
+        EntryValidator.requireValid(entry)
+        storage.upsertTransaction(entry)
+        return entry
+    }
+
+    fun updateTransaction(
+        id: String,
+        type: TransactionType,
+        amountPaise: Long,
+        account: AccountType,
+        dateTimeMillis: Long,
+        toAccount: AccountType? = null,
+        categoryId: String? = null,
+        note: String? = null,
+    ): ExpenseTransaction {
+        val existing = storage.findTransactionById(id)
+            ?: throw NoSuchElementException("Transaction not found: $id")
+        val updated = existing.copy(
+            type = type,
+            amountPaise = amountPaise,
+            account = account,
+            toAccount = toAccount,
+            categoryId = categoryId,
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            dateTimeMillis = dateTimeMillis,
+            updatedAtMillis = clockMillis(),
+        )
+        EntryValidator.requireValid(updated)
+        storage.upsertTransaction(updated)
+        return updated
+    }
+
+    /** Soft-deletes the entry so Drive sync never resurrects deleted rows. */
+    fun deleteTransaction(id: String): ExpenseTransaction? {
+        val existing = storage.findTransactionById(id) ?: return null
+        if (existing.deleted) return existing
+        val tombstone = existing.copy(deleted = true, updatedAtMillis = clockMillis())
+        storage.upsertTransaction(tombstone)
+        return tombstone
+    }
+
+    /** Restores a soft-deleted entry (used by Undo after delete in Phase 3). */
+    fun restoreTransaction(id: String): ExpenseTransaction? {
+        val existing = storage.findTransactionById(id) ?: return null
+        if (!existing.deleted) return existing
+        val restored = existing.copy(deleted = false, updatedAtMillis = clockMillis())
+        storage.upsertTransaction(restored)
+        return restored
+    }
+
+    fun calculateBalances(): BalanceSummary =
+        MoneyRules.calculateBalanceSummary(listTransactions(includeDeleted = false))
+
+    fun calculateAccountBalancePaise(account: AccountType): Long =
+        MoneyRules.calculateAccountBalancePaise(listTransactions(includeDeleted = false), account)
+}
