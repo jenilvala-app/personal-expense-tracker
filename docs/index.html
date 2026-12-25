@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Personal Expense Tracker</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 48px 20px;
+      line-height: 1.6;
+      background: #f0f1f2;
+      color: #111;
+    }
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
+    p { margin: 0 0 16px; color: #444; }
+    ul { padding-left: 20px; color: #333; }
+    a.button {
+      display: inline-block;
+      margin-top: 8px;
+      margin-right: 12px;
+      padding: 12px 20px;
+      border-radius: 999px;
+      background: #111;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    a.secondary {
+      background: #e8e8ec;
+      color: #111;
+    }
+    footer { margin-top: 24px; font-size: 13px; color: #666; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #000; color: #eee; }
+      .card { background: #1a1a1c; }
+      p, ul { color: #bbb; }
+      a.button { background: #fff; color: #000; }
+      a.secondary { background: #303030; color: #fff; }
+      footer { color: #888; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Personal Expense Tracker</h1>
+    <p>A simple, offline-first Android app made for India to record UPI and Cash spending manually.</p>
+    <ul>
+      <li>Fast manual entry — no SMS reading, no notification access, no bank/UPI linking</li>
+      <li>Live UPI, Cash, and total balances calculated strictly from integer paise</li>
+      <li>Day, Week, Month, Year, and Custom reports with spending trends</li>
+      <li>Guest mode (local-only) or optional Google Drive backup inside your hidden App Data folder</li>
+      <li>Daily reminder, CSV export, custom categories, and optional fingerprint/PIN lock</li>
+    </ul>
+    <a class="button" href="https://github.com/jenilvala-app/personal-expense-tracker/releases">Download APK</a>
+    <a class="button secondary" href="./privacy.html">Privacy Policy</a>
+  </div>
+  <footer>Package ID: <code>com.jenil.expensetracker</code></footer>
+</body>
+</html>

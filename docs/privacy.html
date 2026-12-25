@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Personal Expense Tracker</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 40px 20px;
+      line-height: 1.65;
+      background: #f0f1f2;
+      color: #111;
+    }
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    h2 { margin-top: 24px; font-size: 18px; }
+    p, li { color: #333; }
+    .meta { color: #666; font-size: 14px; margin-bottom: 18px; }
+    a { color: #111; }
+    code { background: rgba(127,127,127,0.14); padding: 1px 5px; border-radius: 6px; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #000; color: #eee; }
+      .card { background: #1a1a1c; }
+      p, li { color: #ccc; }
+      .meta { color: #999; }
+      a { color: #fff; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Privacy Policy</h1>
+    <p class="meta">Personal Expense Tracker · Last updated: December 25, 2026</p>
+
+    <p>Personal Expense Tracker is an offline-first Android app designed to help you record your UPI and Cash spending manually.</p>
+
+    <h2>Data we collect</h2>
+    <ul>
+      <li><strong>No automatic collection:</strong> This app never reads your SMS messages, notifications, contacts, location, or bank/UPI apps.</li>
+      <li><strong>No analytics, ads, or tracking:</strong> The app includes no advertising SDKs, analytics trackers, or third-party data brokers.</li>
+      <li><strong>No developer server:</strong> We do not operate a backend server and cannot see, read, or sell your financial entries.</li>
+    </ul>
+
+    <h2>Where your data is stored</h2>
+    <ul>
+      <li><strong>Guest mode:</strong> All entries and categories are stored only on your phone in a local SQLite database. Android cloud auto-backup is disabled (<code>android:allowBackup="false"</code>). If you uninstall the app, clear app data, or lose your phone, your local data cannot be recovered.</li>
+      <li><strong>Optional Google login &amp; Drive backup:</strong> If you choose to sign in with Google, the app requests only the <code>https://www.googleapis.com/auth/drive.appdata</code> scope. Your backup file (<code>expense_backup.json</code>) is stored inside your own private, hidden Google Drive App Data folder. The app cannot read or modify any other files in your Google Drive.</li>
+    </ul>
+
+    <h2>Permissions used</h2>
+    <ul>
+      <li><code>INTERNET</code> — used solely for optional Google sign-in and syncing your backup file to your own Google Drive App Data folder.</li>
+      <li><code>POST_NOTIFICATIONS</code> — requested only if you turn on the optional daily spending reminder.</li>
+      <li><code>RECEIVE_BOOT_COMPLETED</code> — used solely to reschedule the daily reminder after a phone restart (when enabled).</li>
+      <li>Biometric / screen lock — handled entirely by Android's system <code>BiometricPrompt</code> if you turn on optional App Lock; biometric data never leaves your device.</li>
+    </ul>
+
+    <h2>Exporting and deleting your data</h2>
+    <ul>
+      <li>Export entries to CSV anytime via <strong>Settings → Export CSV</strong>.</li>
+      <li>Permanently delete all entries and categories from both your phone and Google Drive via <strong>Settings → Delete all data</strong> (two confirmations).</li>
+      <li>You can also revoke app access or delete its hidden App Data directly from your Google Account / Google Drive settings.</li>
+    </ul>
+
+    <h2>Contact</h2>
+    <p>For questions about this privacy policy, contact the developer at the support email listed on the app's Google Auth consent screen or <a href="https://github.com/jenilvala-app/personal-expense-tracker">GitHub repository</a>.</p>
+
+    <p style="margin-top:24px;"><a href="./">← Back to home</a></p>
+  </div>
+</body>
+</html>
