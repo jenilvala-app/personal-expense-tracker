@@ -75,8 +75,8 @@ fun WelcomeScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = 1.48f
-                                    scaleY = 1.48f
+                                    scaleX = 1.44f
+                                    scaleY = 1.44f
                                 },
                         )
                     }
