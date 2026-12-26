@@ -63,6 +63,10 @@ import com.jenil.expensetracker.features.reports.ReportsScreen
 import com.jenil.expensetracker.features.settings.SettingsScreen
 import com.jenil.expensetracker.features.setup.FirstSetupScreen
 import com.jenil.expensetracker.features.welcome.WelcomeScreen
+import com.jenil.expensetracker.BuildConfig
+import com.jenil.expensetracker.services.AppUpdateCheckOutcome
+import com.jenil.expensetracker.services.AppUpdateInfo
+import com.jenil.expensetracker.services.AppUpdateService
 import com.jenil.expensetracker.services.BackupSyncCoordinator
 import com.jenil.expensetracker.services.BackupSyncResult
 import com.jenil.expensetracker.services.BiometricLockHelper
@@ -73,10 +77,14 @@ import com.jenil.expensetracker.services.HttpGoogleDriveClient
 import com.jenil.expensetracker.services.ReceiptPhotoService
 import com.jenil.expensetracker.services.ReceiptPhotoStore
 import com.jenil.expensetracker.services.ReminderScheduler
+import com.jenil.expensetracker.ui.components.AppUpdateDialog
+import com.jenil.expensetracker.ui.components.AppUpdateDialogState
 import com.jenil.expensetracker.ui.components.ExpensePlusButton
 import com.jenil.expensetracker.ui.components.ExpensePrimaryButton
 import com.jenil.expensetracker.ui.components.ExpensePullToRefresh
+import com.jenil.expensetracker.ui.components.TopUpdateCornerButton
 import com.jenil.expensetracker.ui.components.UndoToastPill
+import java.io.File
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.LocalReducedMotion
 import dev.irisui.core.IrisIcon
@@ -170,6 +178,13 @@ fun AppShell() {
     var isAppLocked by remember { mutableStateOf(controller.state.appLockEnabled) }
     var suppressNextAutoLock by remember { mutableStateOf(false) }
     var activeSyncJob by remember { mutableStateOf<Job?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateDialogState by remember { mutableStateOf<AppUpdateDialogState>(AppUpdateDialogState.Hidden) }
+    var hasAutoCheckedUpdate by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var activeUpdateCheckJob by remember { mutableStateOf<Job?>(null) }
+    var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var pendingInstallTarget by remember { mutableStateOf<Pair<AppUpdateInfo, File>?>(null) }
 
     fun syncState() {
         uiState = controller.state
@@ -204,6 +219,101 @@ fun AppShell() {
             settingsMessage = "Notification permission denied. Reminder stayed off."
             syncState()
         }
+    }
+
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        suppressNextAutoLock = false
+        val pending = pendingInstallTarget
+        if (pending != null && AppUpdateService.canInstallPackages(context)) {
+            pendingInstallTarget = null
+            suppressNextAutoLock = true
+            val launched = AppUpdateService.installApk(context, pending.second)
+            if (!launched) {
+                suppressNextAutoLock = false
+            }
+            updateDialogState = AppUpdateDialogState.ReadyToInstall(pending.first, pending.second)
+        }
+    }
+
+    fun launchApkInstaller(info: AppUpdateInfo, apkFile: File) {
+        if (!AppUpdateService.canInstallPackages(context)) {
+            pendingInstallTarget = info to apkFile
+            updateDialogState = AppUpdateDialogState.NeedsInstallPermission(info, apkFile)
+            return
+        }
+        pendingInstallTarget = null
+        suppressNextAutoLock = true
+        val launched = AppUpdateService.installApk(context, apkFile)
+        if (!launched) {
+            suppressNextAutoLock = false
+        }
+        updateDialogState = AppUpdateDialogState.ReadyToInstall(info, apkFile)
+    }
+
+    fun startUpdateCheck(showResultDialog: Boolean) {
+        if (showResultDialog) {
+            if (updateDialogState is AppUpdateDialogState.Downloading) return
+            val cached = availableUpdate
+            if (cached != null) {
+                updateDialogState = AppUpdateDialogState.Available(cached)
+                return
+            }
+            updateDialogState = AppUpdateDialogState.Checking
+        }
+        activeUpdateCheckJob?.cancel()
+        isCheckingUpdate = true
+        activeUpdateCheckJob = scope.launch {
+            try {
+                when (val outcome = AppUpdateService.checkLatestRelease(BuildConfig.VERSION_NAME)) {
+                    is AppUpdateCheckOutcome.UpdateAvailable -> {
+                        availableUpdate = outcome.info
+                        updateDialogState = AppUpdateDialogState.Available(outcome.info)
+                    }
+                    is AppUpdateCheckOutcome.UpToDate -> {
+                        availableUpdate = null
+                        AppUpdateService.clearOldUpdateApks(context)
+                        if (showResultDialog || updateDialogState is AppUpdateDialogState.Checking) {
+                            updateDialogState = AppUpdateDialogState.UpToDate(outcome.latestTag)
+                        }
+                    }
+                    is AppUpdateCheckOutcome.Error -> {
+                        if (showResultDialog || updateDialogState is AppUpdateDialogState.Checking) {
+                            updateDialogState = AppUpdateDialogState.Error(outcome.message)
+                        }
+                    }
+                }
+            } finally {
+                isCheckingUpdate = false
+            }
+        }
+    }
+
+    fun startUpdateDownload(info: AppUpdateInfo) {
+        updateDownloadJob?.cancel()
+        pendingInstallTarget = null
+        updateDialogState = AppUpdateDialogState.Downloading(info, 0L, info.sizeBytes)
+        lateinit var job: Job
+        job = scope.launch {
+            val result = AppUpdateService.downloadApk(context, info) { downloaded, total ->
+                scope.launch {
+                    if (job.isActive && updateDialogState is AppUpdateDialogState.Downloading) {
+                        updateDialogState = AppUpdateDialogState.Downloading(info, downloaded, total)
+                    }
+                }
+            }
+            if (!job.isActive) return@launch
+            result.fold(
+                onSuccess = { apkFile -> launchApkInstaller(info, apkFile) },
+                onFailure = { error ->
+                    updateDialogState = AppUpdateDialogState.Error(
+                        error.localizedMessage ?: "Download failed. Please try again.",
+                    )
+                },
+            )
+        }
+        updateDownloadJob = job
     }
 
     val runDriveSyncRef = remember { arrayOfNulls<(String?, Boolean, (() -> Unit)?) -> Unit>(1) }
@@ -573,6 +683,15 @@ fun AppShell() {
         }
     }
 
+    // Check GitHub Releases once on app open when setup is complete and unlocked.
+    LaunchedEffect(uiState.setupCompleted, isAppLocked) {
+        if (uiState.setupCompleted && !isAppLocked && !hasAutoCheckedUpdate) {
+            hasAutoCheckedUpdate = true
+            delay(700L)
+            startUpdateCheck(showResultDialog = false)
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         if (!uiState.setupCompleted) {
             val onboardingStack = rememberPageStack<AppRoute>(AppRoute.Welcome)
@@ -660,6 +779,10 @@ fun AppShell() {
 
                     else -> MainTabsShell(
                         uiState = uiState,
+                        hasUpdate = availableUpdate != null,
+                        isCheckingOrDownloadingUpdate = isCheckingUpdate ||
+                            updateDialogState is AppUpdateDialogState.Downloading,
+                        onOpenUpdateCheck = { startUpdateCheck(showResultDialog = true) },
                         isAuthBusy = isAuthBusy,
                         authError = authError,
                         settingsMessage = settingsMessage,
@@ -708,6 +831,33 @@ fun AppShell() {
             }
         }
 
+        AppUpdateDialog(
+            state = updateDialogState,
+            onDismiss = {
+                if (updateDialogState is AppUpdateDialogState.Downloading) {
+                    updateDownloadJob?.cancel()
+                    updateDownloadJob = null
+                }
+                updateDialogState = AppUpdateDialogState.Hidden
+            },
+            onStartDownload = { info -> startUpdateDownload(info) },
+            onCancelDownload = {
+                updateDownloadJob?.cancel()
+                updateDownloadJob = null
+                updateDialogState = AppUpdateDialogState.Hidden
+            },
+            onRetryCheck = {
+                availableUpdate = null
+                startUpdateCheck(showResultDialog = true)
+            },
+            onOpenInstallPermission = { info, apkFile ->
+                pendingInstallTarget = info to apkFile
+                suppressNextAutoLock = true
+                unknownSourcesLauncher.launch(AppUpdateService.createUnknownSourcesIntent(context))
+            },
+            onInstallApk = { info, apkFile -> launchApkInstaller(info, apkFile) },
+        )
+
         if (isAppLocked && uiState.appLockEnabled) {
             ExpenseLockScreen(onUnlock = ::triggerUnlockPrompt)
         }
@@ -753,6 +903,9 @@ private fun ExpenseLockScreen(onUnlock: () -> Unit) {
 @Composable
 private fun MainTabsShell(
     uiState: ExpenseUiState,
+    hasUpdate: Boolean,
+    isCheckingOrDownloadingUpdate: Boolean,
+    onOpenUpdateCheck: () -> Unit,
     isAuthBusy: Boolean,
     authError: String?,
     settingsMessage: String?,
@@ -809,6 +962,13 @@ private fun MainTabsShell(
                 IrisTopBar(
                     title = selectedTab.label,
                     titleAlpha = { ((currentScrollOffset() - titleStart) / (titleEnd - titleStart)).coerceIn(0f, 1f) },
+                    actions = {
+                        TopUpdateCornerButton(
+                            hasUpdate = hasUpdate,
+                            isBusy = isCheckingOrDownloadingUpdate,
+                            onClick = onOpenUpdateCheck,
+                        )
+                    },
                 )
             },
             topBlurAlpha = { (currentScrollOffset() / blurStart).coerceIn(0f, 1f) },

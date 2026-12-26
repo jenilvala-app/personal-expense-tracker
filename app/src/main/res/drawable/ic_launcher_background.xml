@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="38"
+                android:gradientRadius="82"
+                android:startColor="#242730"
+                android:centerColor="#121318"
+                android:endColor="#070709" />
+        </aapt:attr>
+    </path>
+    <!-- Soft architectural light halo behind foreground glass tile -->
     <path
-        android:fillColor="#1A1A1C"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#1438BDF8"
+        android:pathData="M14,22 A42,42 0 1,1 94,82 A42,42 0 1,1 14,22 Z" />
 </vector>

@@ -1,5 +1,6 @@
 package com.jenil.expensetracker.features.welcome
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,16 +20,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.jenil.expensetracker.R
 import com.jenil.expensetracker.ui.components.ExpensePrimaryButton
 import com.jenil.expensetracker.ui.components.IrisGlassActionDialog
-import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import dev.irisui.buttons.IrisSecondaryButton
-import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.navigation.IrisScaffold
@@ -56,12 +59,26 @@ fun WelcomeScreen(
                 Column(Modifier.padding(top = 48.dp)) {
                     Box(
                         Modifier
-                            .size(56.dp)
-                            .clip(IrisTheme.shapes.field)
-                            .background(colors.accent),
+                            .size(64.dp)
+                            .clip(IrisTheme.shapes.field),
                         contentAlignment = Alignment.Center,
                     ) {
-                        IrisIcon(ExpenseIcons.Rupee, null, tint = colors.onAccent, size = 28.dp)
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_background),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = "Personal Expense Tracker icon",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = 1.48f
+                                    scaleY = 1.48f
+                                },
+                        )
                     }
                     Spacer(Modifier.height(24.dp))
                     IrisText("Personal Expense\nTracker", style = IrisTheme.typography.largeTitle)

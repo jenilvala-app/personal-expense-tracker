@@ -49,14 +49,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.jenil.expensetracker.BuildConfig
 import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.TransactionType
+import com.jenil.expensetracker.services.AppUpdateInfo
+import com.jenil.expensetracker.services.AppUpdateService
 import com.jenil.expensetracker.services.ReceiptPhotoService
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import com.jenil.expensetracker.ui.theme.LocalReducedMotion
 import com.jenil.expensetracker.ui.theme.TransactionVisuals
+import dev.irisui.buttons.IconButtonStyle
+import dev.irisui.buttons.IrisIconButton
 import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisIconTile
 import dev.irisui.content.IrisListItem
@@ -74,10 +79,12 @@ import dev.irisui.effects.persistentGlow
 import dev.irisui.effects.touchGlow
 import dev.irisui.effects.touchMotion
 import dev.irisui.inputs.IrisLoadingSpinner
+import dev.irisui.inputs.IrisProgressBar
 import dev.irisui.popups.IrisDialogContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -721,6 +728,271 @@ fun ReceiptPhotoViewerOverlay(
                         ) {
                             IrisText("Remove", style = IrisTheme.typography.chip, color = Color(0xFFFF8A80))
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** UI state for the in-app GitHub Releases updater dialog. */
+sealed interface AppUpdateDialogState {
+    data object Hidden : AppUpdateDialogState
+    data object Checking : AppUpdateDialogState
+    data class UpToDate(val latestTag: String?) : AppUpdateDialogState
+    data class Error(val message: String) : AppUpdateDialogState
+    data class Available(val info: AppUpdateInfo) : AppUpdateDialogState
+    data class Downloading(
+        val info: AppUpdateInfo,
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+    ) : AppUpdateDialogState
+
+    data class NeedsInstallPermission(val info: AppUpdateInfo, val apkFile: File) : AppUpdateDialogState
+    data class ReadyToInstall(val info: AppUpdateInfo, val apkFile: File) : AppUpdateDialogState
+}
+
+/**
+ * Top-corner frosted-glass app update icon shown inside [dev.irisui.navigation.IrisTopBar].
+ * Displays a crisp emerald notification dot whenever a newer APK is ready on GitHub Releases.
+ */
+@Composable
+fun TopUpdateCornerButton(
+    hasUpdate: Boolean,
+    isBusy: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IrisTheme.colors
+    Box(modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        if (isBusy) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .glass(IrisTheme.shapes.pill, GlassDefaults.toolbarButton())
+                    .clip(IrisTheme.shapes.pill)
+                    .irisClickable(onClick = onClick, haptic = IrisHaptic.Tap),
+                contentAlignment = Alignment.Center,
+            ) {
+                IrisLoadingSpinner(size = 16.dp, color = colors.content, strokeWidth = 2.dp)
+            }
+        } else {
+            IrisIconButton(
+                icon = ExpenseIcons.Update,
+                onClick = onClick,
+                contentDescription = if (hasUpdate) "App update available" else "Check for updates",
+                style = IconButtonStyle.Glass,
+                tint = if (hasUpdate) ExpenseSemanticColors.Income else colors.content,
+                size = 38.dp,
+            )
+            if (hasUpdate) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 2.dp, end = 2.dp)
+                        .size(9.dp)
+                        .clip(IrisTheme.shapes.pill)
+                        .background(ExpenseSemanticColors.Income),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Authentic frosted-glass Iris dialog driving in-app update prompts, live APK download progress,
+ * Unknown Sources permission guidance, and package installer launch.
+ */
+@Composable
+fun AppUpdateDialog(
+    state: AppUpdateDialogState,
+    onDismiss: () -> Unit,
+    onStartDownload: (AppUpdateInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onRetryCheck: () -> Unit,
+    onOpenInstallPermission: (AppUpdateInfo, File) -> Unit,
+    onInstallApk: (AppUpdateInfo, File) -> Unit,
+) {
+    val colors = IrisTheme.colors
+    val visible = state !is AppUpdateDialogState.Hidden
+    IrisDialogContainer(
+        visible = visible,
+        onDismissRequest = {
+            when (state) {
+                is AppUpdateDialogState.Downloading -> Unit
+                else -> onDismiss()
+            }
+        },
+    ) {
+        Column(
+            Modifier.padding(top = 22.67.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val title = when (state) {
+                AppUpdateDialogState.Hidden -> ""
+                AppUpdateDialogState.Checking -> "Checking for updates"
+                is AppUpdateDialogState.UpToDate -> "You're up to date"
+                is AppUpdateDialogState.Error -> "Update check failed"
+                is AppUpdateDialogState.Available -> "Update available"
+                is AppUpdateDialogState.Downloading -> "Downloading update"
+                is AppUpdateDialogState.NeedsInstallPermission -> "Allow app installs"
+                is AppUpdateDialogState.ReadyToInstall -> "Ready to install"
+            }
+            IrisText(
+                title,
+                Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+                style = IrisTheme.typography.dialogTitle,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+
+            Column(
+                Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (state) {
+                    AppUpdateDialogState.Hidden -> Unit
+                    AppUpdateDialogState.Checking -> {
+                        IrisLoadingSpinner(size = 24.dp, color = colors.content, strokeWidth = 2.4.dp)
+                        IrisText(
+                            "Checking GitHub Releases for a newer version...",
+                            style = IrisTheme.typography.bodySmall,
+                            color = colors.contentSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is AppUpdateDialogState.UpToDate -> {
+                        IrisText(
+                            "Personal Expense Tracker v${BuildConfig.VERSION_NAME} is already the latest version.",
+                            style = IrisTheme.typography.bodySmall,
+                            color = colors.contentSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is AppUpdateDialogState.Error -> {
+                        IrisText(
+                            state.message,
+                            style = IrisTheme.typography.bodySmall,
+                            color = colors.contentSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is AppUpdateDialogState.Available -> {
+                        val sizeText = AppUpdateService.formatMegabytes(state.info.sizeBytes)
+                        IrisText(
+                            buildString {
+                                append("v${BuildConfig.VERSION_NAME} → ${state.info.tagName}")
+                                if (sizeText.isNotEmpty()) append(" · $sizeText")
+                            },
+                            style = IrisTheme.typography.label.copy(fontFeatureSettings = "tnum"),
+                            color = ExpenseSemanticColors.Income,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (state.info.releaseNotes.isNotBlank()) {
+                            IrisText(
+                                state.info.releaseNotes,
+                                style = IrisTheme.typography.bodySmall,
+                                color = colors.contentSecondary,
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            IrisText(
+                                "A new version is ready to download and install inside the app.",
+                                style = IrisTheme.typography.bodySmall,
+                                color = colors.contentSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    is AppUpdateDialogState.Downloading -> {
+                        val progress = if (state.totalBytes > 0L) {
+                            (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        val pct = (progress * 100f).roundToInt()
+                        val dlText = if (state.totalBytes > 0L) {
+                            "${AppUpdateService.formatMegabytes(state.downloadedBytes)} / ${AppUpdateService.formatMegabytes(state.totalBytes)} ($pct%)"
+                        } else {
+                            "Downloading ${state.info.tagName}..."
+                        }
+                        IrisText(
+                            dlText,
+                            style = IrisTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = colors.contentSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        IrisProgressBar(
+                            progress = progress,
+                            color = colors.accent,
+                            trackColor = colors.trackEmpty,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    is AppUpdateDialogState.NeedsInstallPermission -> {
+                        IrisText(
+                            "Allow \"Install unknown apps\" for Expense Tracker in Android Settings so it can install ${state.info.tagName} automatically.",
+                            style = IrisTheme.typography.bodySmall,
+                            color = colors.contentSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is AppUpdateDialogState.ReadyToInstall -> {
+                        IrisText(
+                            "${state.info.tagName} has finished downloading. Tap Install if Android's installer did not open automatically.",
+                            style = IrisTheme.typography.bodySmall,
+                            color = colors.contentSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (state) {
+                    AppUpdateDialogState.Hidden -> Unit
+                    AppUpdateDialogState.Checking -> {
+                        IrisGlassDialogPill("Cancel", colors.content, Modifier.weight(1f), onDismiss)
+                    }
+                    is AppUpdateDialogState.UpToDate -> {
+                        IrisGlassDialogPill("OK", colors.content, Modifier.weight(1f), onDismiss)
+                    }
+                    is AppUpdateDialogState.Error -> {
+                        IrisGlassDialogPill("Close", colors.content, Modifier.weight(1f), onDismiss)
+                        IrisGlassDialogPill("Try again", colors.content, Modifier.weight(1f), onRetryCheck)
+                    }
+                    is AppUpdateDialogState.Available -> {
+                        IrisGlassDialogPill("Later", colors.content, Modifier.weight(1f), onDismiss)
+                        IrisGlassDialogPill(
+                            "Update now",
+                            ExpenseSemanticColors.Income,
+                            Modifier.weight(1f),
+                        ) { onStartDownload(state.info) }
+                    }
+                    is AppUpdateDialogState.Downloading -> {
+                        IrisGlassDialogPill("Cancel", colors.destructive, Modifier.weight(1f), onCancelDownload)
+                    }
+                    is AppUpdateDialogState.NeedsInstallPermission -> {
+                        IrisGlassDialogPill("Cancel", colors.content, Modifier.weight(1f), onDismiss)
+                        IrisGlassDialogPill(
+                            "Allow & Install",
+                            colors.content,
+                            Modifier.weight(1f),
+                        ) { onOpenInstallPermission(state.info, state.apkFile) }
+                    }
+                    is AppUpdateDialogState.ReadyToInstall -> {
+                        IrisGlassDialogPill("Close", colors.content, Modifier.weight(1f), onDismiss)
+                        IrisGlassDialogPill(
+                            "Install",
+                            ExpenseSemanticColors.Income,
+                            Modifier.weight(1f),
+                        ) { onInstallApk(state.info, state.apkFile) }
                     }
                 }
             }

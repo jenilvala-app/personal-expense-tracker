@@ -89,9 +89,10 @@
       const res = await fetch(LATEST_API, { headers: { Accept: "application/vnd.github+json" } });
       if (!res.ok) return;
       const data = await res.json();
-      const apkAsset = Array.isArray(data.assets)
-        ? data.assets.find((a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk"))
-        : null;
+      const apkAssets = Array.isArray(data.assets)
+        ? data.assets.filter((a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk"))
+        : [];
+      const apkAsset = apkAssets.find((a) => !a.name.toLowerCase().includes("-debug")) || apkAssets[0] || null;
       const tag = typeof data.tag_name === "string" ? data.tag_name : "";
       const downloadUrl = apkAsset?.browser_download_url || data.html_url || RELEASES_PAGE;
       const friendlyName = tag ? `Expense_Tracker_${tag}.apk` : (apkAsset?.name || "Expense_Tracker.apk");

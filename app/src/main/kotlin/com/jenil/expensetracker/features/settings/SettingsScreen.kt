@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.jenil.expensetracker.BuildConfig
 import com.jenil.expensetracker.domain.AuthState
 import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.ui.components.TabLargeTitle
@@ -295,6 +296,14 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp),
                 )
             }
+        }
+        item {
+            IrisText(
+                text = "Personal Expense Tracker v${BuildConfig.VERSION_NAME}",
+                style = IrisTheme.typography.caption,
+                color = colors.contentTertiary,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
+            )
         }
     }
 

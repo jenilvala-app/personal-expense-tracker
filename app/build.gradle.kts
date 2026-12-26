@@ -16,8 +16,8 @@ val googleWebClientId: String = localProps.getProperty("GOOGLE_WEB_CLIENT_ID", "
 val releaseKeystorePath: String? = System.getenv("RELEASE_KEYSTORE_FILE")
     ?: localProps.getProperty("RELEASE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 
-val appVersionCode = 4
-val appVersionName = "1.2.1"
+val appVersionCode = 5
+val appVersionName = "2.0.0"
 
 android {
     namespace = "com.jenil.expensetracker"

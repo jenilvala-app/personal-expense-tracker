@@ -228,4 +228,13 @@ object ExpenseIcons {
             circle(12f, 10f, 2.2f)
         }
     }
+
+    /** Download-to-tray icon for the top-right app update corner button. */
+    val Update: ImageVector by lazy {
+        expenseIcon("Update") {
+            moveTo(12f, 4.5f); lineTo(12f, 14.5f)
+            moveTo(8.2f, 10.7f); lineTo(12f, 14.5f); lineTo(15.8f, 10.7f)
+            moveTo(5f, 15.5f); lineTo(5f, 18.8f); lineTo(19f, 18.8f); lineTo(19f, 15.5f)
+        }
+    }
 }

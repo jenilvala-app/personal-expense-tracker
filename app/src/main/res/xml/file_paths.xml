@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="exports" path="exports/" />
     <cache-path name="receipt_capture" path="receipt_capture/" />
+    <cache-path name="updates" path="updates/" />
 </paths>
