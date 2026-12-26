@@ -57,6 +57,72 @@ data class Category(
 )
 
 /**
+ * Fixed / recurring bill schedule (e.g., Electricity bill every 2 months, Grocery/Rent every month).
+ * Due date is stored as a local calendar epoch day so timezone changes never shift the due date.
+ */
+data class RecurringBill(
+    val id: String,
+    val name: String,
+    val amountPaise: Long,
+    val account: AccountType,
+    val categoryId: String,
+    val repeatMonths: Int,
+    val nextDueEpochDay: Long,
+    val note: String? = null,
+    val updatedAtMillis: Long,
+    val deleted: Boolean = false,
+)
+
+/** Pure rules for recurring bill frequency math, due dates, and monthly equivalent calculations. */
+object RecurringBillRules {
+    val PRESET_INTERVALS_MONTHS: List<Int> = listOf(1, 2, 3, 6, 12)
+
+    fun monthlyEquivalentPaise(bill: RecurringBill): Long {
+        val months = bill.repeatMonths.coerceAtLeast(1).toLong()
+        return (bill.amountPaise + months / 2L) / months
+    }
+
+    fun frequencyLabel(repeatMonths: Int): String = when (repeatMonths) {
+        1 -> "Every month"
+        2 -> "Every 2 months"
+        12 -> "Every year"
+        else -> "Every $repeatMonths months"
+    }
+
+    fun shortFrequencyLabel(repeatMonths: Int): String = when (repeatMonths) {
+        1 -> "1 mo"
+        12 -> "1 yr"
+        else -> "$repeatMonths mo"
+    }
+
+    fun nextDueAfterPaying(dueEpochDay: Long, repeatMonths: Int): Long =
+        java.time.LocalDate.ofEpochDay(dueEpochDay)
+            .plusMonths(repeatMonths.coerceAtLeast(1).toLong())
+            .toEpochDay()
+
+    fun isDueOrOverdue(bill: RecurringBill, today: java.time.LocalDate): Boolean =
+        bill.nextDueEpochDay <= today.toEpochDay()
+
+    fun isDueSoon(bill: RecurringBill, today: java.time.LocalDate, withinDays: Long = 7L): Boolean =
+        bill.nextDueEpochDay <= today.plusDays(withinDays).toEpochDay()
+
+    fun dueStatusLabel(bill: RecurringBill, today: java.time.LocalDate): String {
+        val diff = java.time.temporal.ChronoUnit.DAYS.between(
+            today,
+            java.time.LocalDate.ofEpochDay(bill.nextDueEpochDay),
+        )
+        return when {
+            diff < -1L -> "Overdue by ${-diff}d"
+            diff == -1L -> "Overdue by 1d"
+            diff == 0L -> "Due today"
+            diff == 1L -> "Due tomorrow"
+            diff <= 7L -> "Due in ${diff}d"
+            else -> "Due ${java.time.LocalDate.ofEpochDay(bill.nextDueEpochDay).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))}"
+        }
+    }
+}
+
+/**
  * Default categories with fixed IDs so multiple phones never create duplicates during sync.
  */
 object DefaultCategories {

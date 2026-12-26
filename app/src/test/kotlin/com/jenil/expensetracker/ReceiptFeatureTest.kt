@@ -190,7 +190,7 @@ class ReceiptFeatureTest {
         assertEquals(3, files.size)
         assertEquals("json-1", files.first { it.name == "expense_backup.json" }.id)
         assertEquals("bill_abc.jpg", files.first { it.id == "img-1" }.name)
-        assertEquals(DatabaseContract.DATABASE_VERSION, 2)
+        assertTrue(DatabaseContract.DATABASE_VERSION >= 2)
     }
 
     @Test

@@ -337,6 +337,7 @@ class BackupSyncCoordinator(
             updatedAtMillis = now,
             categories = repository.listCategories(includeDeleted = true),
             transactions = repository.listTransactions(includeDeleted = true),
+            recurringBills = repository.listRecurringBills(includeDeleted = true),
         )
 
         val remoteFileId: String?
@@ -376,11 +377,13 @@ class BackupSyncCoordinator(
         repository.replaceAllData(
             categories = mergedPayload.categories,
             transactions = mergedPayload.transactions,
+            recurringBills = mergedPayload.recurringBills,
         )
 
-        val hasAnyActiveTransactions = mergedPayload.transactions.any { !it.deleted }
+        val hasAnyActiveTransactions = mergedPayload.transactions.any { !it.deleted } ||
+            mergedPayload.recurringBills.any { !it.deleted }
 
-        if (remoteFileId == null && mergedPayload.transactions.isEmpty()) {
+        if (remoteFileId == null && mergedPayload.transactions.isEmpty() && mergedPayload.recurringBills.isEmpty()) {
             return BackupSyncResult.Success(
                 syncedAtMillis = now,
                 restoredAnyActiveTransactions = false,

@@ -1,6 +1,7 @@
 package com.jenil.expensetracker.features.reports
 
 import android.app.DatePickerDialog
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,16 +38,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.Category
 import com.jenil.expensetracker.domain.ChartBucket
+import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.MoneyRules
 import com.jenil.expensetracker.domain.PeriodWindow
+import com.jenil.expensetracker.domain.RecurringBill
 import com.jenil.expensetracker.domain.ReportPeriodType
 import com.jenil.expensetracker.domain.ReportsLogic
+import com.jenil.expensetracker.domain.TransactionType
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
+import com.jenil.expensetracker.ui.theme.TransactionVisuals
 import dev.irisui.buttons.IconButtonStyle
 import dev.irisui.buttons.IrisIconButton
+import dev.irisui.buttons.IrisTextButton
 import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisDivider
 import dev.irisui.content.IrisIconTile
@@ -54,6 +60,7 @@ import dev.irisui.content.IrisSectionHeader
 import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
+import dev.irisui.effects.irisClickable
 import dev.irisui.inputs.IrisProgressBar
 import dev.irisui.navigation.IrisChip
 import dev.irisui.navigation.IrisChipRow
@@ -64,14 +71,17 @@ import java.util.Locale
 
 private val pickerDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-/** Screen 6: Reports — Day, Week, Month, Year, Custom summaries, comparison, and simple chart. */
+/** Screen 6: Reports — Day/Week/Month/Year/Custom, category-wise bill split, and fixed recurring bills. */
 @Composable
 fun ReportsScreen(
     transactions: List<ExpenseTransaction>,
     categories: List<Category>,
+    recurringBills: List<RecurringBill> = emptyList(),
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
+    onOpenFixedBills: () -> Unit = {},
+    onEditEntry: (String) -> Unit = {},
 ) {
     val colors = IrisTheme.colors
     val context = LocalContext.current
@@ -116,6 +126,16 @@ fun ReportsScreen(
     val report = remember(transactions, categories, window) {
         ReportsLogic.buildReport(transactions, categories, window)
     }
+    val fixedSummary = remember(recurringBills, categories, today) {
+        ReportsLogic.buildFixedBillsSummary(recurringBills, categories, today)
+    }
+    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val periodDebitsByCategory = remember(transactions, window) {
+        MoneyRules.filterByRange(transactions, window.bounds())
+            .filter { it.type == TransactionType.DEBIT }
+            .groupBy { it.categoryId ?: "cat_other" }
+    }
+    var expandedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val comparisonColor = when {
         report.comparisonDeltaPaise > 0L -> ExpenseSemanticColors.Spend
@@ -288,7 +308,7 @@ fun ReportsScreen(
             )
         }
 
-        item { IrisSectionHeader("Spent by category", topPadding = 8.dp) }
+        item { IrisSectionHeader("Category-wise split", topPadding = 8.dp) }
         if (report.categoryBreakdown.isEmpty()) {
             item {
                 IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -304,16 +324,182 @@ fun ReportsScreen(
                 IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         for (row in report.categoryBreakdown) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val isExpanded = expandedCategoryId == row.categoryId
+                            val catEntries = periodDebitsByCategory[row.categoryId].orEmpty()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(IrisTheme.shapes.small)
+                                    .irisClickable(onClick = {
+                                        expandedCategoryId = if (isExpanded) null else row.categoryId
+                                    })
+                                    .padding(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    IrisText(row.categoryName, style = IrisTheme.typography.body)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        IrisIconTile(
+                                            icon = IrisIcons.Grid,
+                                            color = TransactionVisuals.categoryColor(row.categoryId),
+                                            size = 28.dp,
+                                        )
+                                        Column {
+                                            IrisText(
+                                                row.categoryName,
+                                                style = IrisTheme.typography.body,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            IrisText(
+                                                "${row.entryCount} ${if (row.entryCount == 1) "entry" else "entries"} · ${row.percent}%",
+                                                style = IrisTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
+                                                color = colors.contentSecondary,
+                                            )
+                                        }
+                                    }
                                     IrisText(
                                         MoneyRules.formatInr(row.amountPaise),
-                                        style = IrisTheme.typography.label.copy(fontFeatureSettings = "tnum"),
+                                        style = IrisTheme.typography.label.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = colors.content,
+                                    )
+                                }
+                                IrisProgressBar(
+                                    progress = row.share,
+                                    color = colors.accent,
+                                    trackColor = colors.trackEmpty,
+                                )
+                                AnimatedVisibility(visible = isExpanded && catEntries.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 38.dp, top = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        for (entry in catEntries.take(8)) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(IrisTheme.shapes.small)
+                                                    .irisClickable(onClick = { onEditEntry(entry.id) })
+                                                    .padding(vertical = 3.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    IrisText(
+                                                        TransactionVisuals.displayTitle(entry, categoryNames),
+                                                        style = IrisTheme.typography.bodySmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    IrisText(
+                                                        DateFormatting.formatDate(entry.dateTimeMillis),
+                                                        style = IrisTheme.typography.caption,
+                                                        color = colors.contentTertiary,
+                                                    )
+                                                }
+                                                IrisText(
+                                                    MoneyRules.formatInr(entry.amountPaise),
+                                                    style = IrisTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
+                                                    color = colors.contentSecondary,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { IrisSectionHeader("Fixed bills (monthly split)", topPadding = 12.dp) }
+        item {
+            IrisCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                onClick = onOpenFixedBills,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        IrisIconTile(
+                            icon = ExpenseIcons.Calendar,
+                            color = ExpenseSemanticColors.Reports,
+                            size = 34.dp,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            IrisText(
+                                if (fixedSummary.totalActiveBills == 0) {
+                                    "Set up fixed bills"
+                                } else {
+                                    "${MoneyRules.formatInr(fixedSummary.monthlyEquivalentPaise)} / mo"
+                                },
+                                style = IrisTheme.typography.headline.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IrisText(
+                                if (fixedSummary.totalActiveBills == 0) {
+                                    "Electricity (every 2 mo), Grocery, Wi-Fi, Rent"
+                                } else {
+                                    buildString {
+                                        append("${fixedSummary.totalActiveBills} recurring")
+                                        if (fixedSummary.dueNowCount > 0) append(" · ${fixedSummary.dueNowCount} due now")
+                                        else if (fixedSummary.upcomingCount > 0) append(" · ${fixedSummary.upcomingCount} due soon")
+                                    }
+                                },
+                                style = IrisTheme.typography.caption,
+                                color = if (fixedSummary.dueNowCount > 0) colors.destructive else colors.contentSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IrisTextButton(
+                        text = if (fixedSummary.totalActiveBills == 0) "Add" else "Manage",
+                        onClick = onOpenFixedBills,
+                        color = colors.content,
+                    )
+                }
+
+                if (fixedSummary.categoryBreakdown.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    IrisDivider()
+                    Spacer(Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (row in fixedSummary.categoryBreakdown) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    IrisText(
+                                        "${row.categoryName} (${row.percent}%)",
+                                        style = IrisTheme.typography.bodySmall,
+                                    )
+                                    IrisText(
+                                        "${MoneyRules.formatInr(row.amountPaise)}/mo",
+                                        style = IrisTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
                                         color = colors.contentSecondary,
                                     )
                                 }

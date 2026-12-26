@@ -6,7 +6,7 @@ package com.jenil.expensetracker.data
  */
 object DatabaseContract {
     const val DATABASE_NAME = "expense_tracker.db"
-    const val DATABASE_VERSION = 2
+    const val DATABASE_VERSION = 3
 
     object Transactions {
         const val TABLE = "transactions"
@@ -70,6 +70,35 @@ object DatabaseContract {
             CREATE TABLE IF NOT EXISTS $TABLE (
                 $COL_ID TEXT PRIMARY KEY NOT NULL,
                 $COL_NAME TEXT NOT NULL,
+                $COL_UPDATED_AT INTEGER NOT NULL,
+                $COL_DELETED INTEGER NOT NULL DEFAULT 0 CHECK ($COL_DELETED IN (0, 1))
+            )
+        """
+    }
+
+    object RecurringBills {
+        const val TABLE = "recurring_bills"
+        const val COL_ID = "id"
+        const val COL_NAME = "name"
+        const val COL_AMOUNT_PAISE = "amount_paise"
+        const val COL_ACCOUNT = "account"
+        const val COL_CATEGORY_ID = "category_id"
+        const val COL_REPEAT_MONTHS = "repeat_months"
+        const val COL_NEXT_DUE_EPOCH_DAY = "next_due_epoch_day"
+        const val COL_NOTE = "note"
+        const val COL_UPDATED_AT = "updated_at"
+        const val COL_DELETED = "deleted"
+
+        const val CREATE_SQL = """
+            CREATE TABLE IF NOT EXISTS $TABLE (
+                $COL_ID TEXT PRIMARY KEY NOT NULL,
+                $COL_NAME TEXT NOT NULL,
+                $COL_AMOUNT_PAISE INTEGER NOT NULL CHECK ($COL_AMOUNT_PAISE >= 0),
+                $COL_ACCOUNT TEXT NOT NULL CHECK ($COL_ACCOUNT IN ('upi', 'cash')),
+                $COL_CATEGORY_ID TEXT NOT NULL,
+                $COL_REPEAT_MONTHS INTEGER NOT NULL CHECK ($COL_REPEAT_MONTHS >= 1),
+                $COL_NEXT_DUE_EPOCH_DAY INTEGER NOT NULL,
+                $COL_NOTE TEXT,
                 $COL_UPDATED_AT INTEGER NOT NULL,
                 $COL_DELETED INTEGER NOT NULL DEFAULT 0 CHECK ($COL_DELETED IN (0, 1))
             )

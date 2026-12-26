@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.domain.RecurringBillRules
 import com.jenil.expensetracker.features.ExpenseUiState
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.components.TransactionRow
@@ -34,8 +35,12 @@ import dev.irisui.content.IrisCard
 import dev.irisui.content.IrisGroupedList
 import dev.irisui.content.IrisIconTile
 import dev.irisui.content.IrisSectionHeader
+import dev.irisui.core.IrisIcons
+import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Screen 3: Home — UPI, Cash, total balance, spent today, recent entries. */
 @Composable
@@ -46,8 +51,13 @@ fun HomeScreen(
     scrollOffset: () -> Float,
     onOpenAddEntry: () -> Unit,
     onEditEntry: (String) -> Unit,
+    onOpenFixedBills: () -> Unit = {},
 ) {
     val colors = IrisTheme.colors
+    val today = remember { LocalDate.now(ZoneId.systemDefault()) }
+    val dueBills = remember(uiState.recurringBills, today) {
+        uiState.recurringBills.filter { RecurringBillRules.isDueOrOverdue(it, today) }
+    }
     val categoryNames = remember(uiState.allCategories) {
         uiState.allCategories.associate { it.id to it.name }
     }
@@ -130,6 +140,51 @@ fun HomeScreen(
                                 style = IrisTheme.typography.headline.copy(fontFeatureSettings = "tnum"),
                             )
                         }
+                    }
+                }
+            }
+        }
+        if (dueBills.isNotEmpty()) {
+            item {
+                IrisCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    onClick = onOpenFixedBills,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            IrisIconTile(
+                                icon = ExpenseIcons.Calendar,
+                                color = ExpenseSemanticColors.Warning,
+                                size = 36.dp,
+                            )
+                            Column {
+                                IrisText(
+                                    "${dueBills.size} fixed ${if (dueBills.size == 1) "bill" else "bills"} due",
+                                    style = IrisTheme.typography.headline,
+                                )
+                                IrisText(
+                                    dueBills.take(2).joinToString(", ") { it.name },
+                                    style = IrisTheme.typography.bodySmall,
+                                    color = colors.contentSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        IrisIcon(
+                            IrisIcons.ChevronRight,
+                            null,
+                            tint = colors.contentTertiary,
+                            size = 20.dp,
+                        )
                     }
                 }
             }

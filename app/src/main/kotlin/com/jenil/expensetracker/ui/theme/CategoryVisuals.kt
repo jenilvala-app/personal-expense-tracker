@@ -61,4 +61,33 @@ object TransactionVisuals {
         AccountType.UPI -> "UPI"
         AccountType.CASH -> "Cash"
     }
+
+    /** Vivid ColorOS semantic color mapped deterministically to a category ID for split views & bills. */
+    fun categoryColor(categoryId: String): Color = when (categoryId) {
+        "cat_tea_snacks" -> Color(0xFFF97316)
+        "cat_food" -> Color(0xFFEB3B2F)
+        "cat_travel" -> Color(0xFF3B82F6)
+        "cat_petrol" -> Color(0xFFA16207)
+        "cat_grocery" -> Color(0xFF10B981)
+        "cat_recharge_bills" -> Color(0xFF7C3AED)
+        "cat_study" -> Color(0xFF0EA5E9)
+        "cat_shopping" -> Color(0xFFEC4899)
+        "cat_health" -> Color(0xFF24B232)
+        "cat_fun" -> Color(0xFFF08222)
+        "cat_other" -> Color(0xFF0D9488)
+        else -> {
+            val palette = listOf(
+                Color(0xFF3B82F6),
+                Color(0xFF10B981),
+                Color(0xFF7C3AED),
+                Color(0xFFF97316),
+                Color(0xFF0EA5E9),
+                Color(0xFF0D9488),
+                Color(0xFFEB3B2F),
+                Color(0xFFA16207),
+            )
+            val idx = (categoryId.hashCode() and 0x7FFFFFFF) % palette.size
+            palette[idx]
+        }
+    }
 }

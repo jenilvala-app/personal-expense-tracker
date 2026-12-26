@@ -66,6 +66,7 @@ fun SettingsScreen(
     onBackupNow: () -> Unit,
     onLogout: () -> Unit,
     onOpenCategories: () -> Unit,
+    onOpenFixedBills: () -> Unit = {},
     onToggleReminder: (Boolean) -> Unit,
     onChangeReminderTime: (hour: Int, minute: Int) -> Unit,
     onExportCsv: (startDate: LocalDate, endDate: LocalDate) -> Unit,
@@ -215,6 +216,15 @@ fun SettingsScreen(
                         leading = { IrisListIcon(IrisIcons.Grid, ExpenseSemanticColors.Categories) },
                         showChevron = true,
                         onClick = onOpenCategories,
+                    )
+                }
+                item {
+                    IrisListItem(
+                        headline = "Fixed bills",
+                        supporting = "Repeating bills every month or 2 months",
+                        leading = { IrisListIcon(ExpenseIcons.Calendar, ExpenseSemanticColors.Reports) },
+                        showChevron = true,
+                        onClick = onOpenFixedBills,
                     )
                 }
                 item {

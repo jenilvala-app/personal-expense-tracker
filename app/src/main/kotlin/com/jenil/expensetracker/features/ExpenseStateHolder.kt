@@ -9,6 +9,7 @@ import com.jenil.expensetracker.domain.BalanceSummary
 import com.jenil.expensetracker.domain.Category
 import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.domain.RecurringBill
 import com.jenil.expensetracker.domain.TransactionType
 import java.time.LocalDate
 import java.time.ZoneId
@@ -25,6 +26,7 @@ data class ExpenseUiState(
     val recentTransactions: List<ExpenseTransaction> = emptyList(),
     val categories: List<Category> = emptyList(),
     val allCategories: List<Category> = emptyList(),
+    val recurringBills: List<RecurringBill> = emptyList(),
     val undoDeletedId: String? = null,
     val undoMessage: String? = null,
     val isSyncing: Boolean = false,
@@ -316,6 +318,92 @@ class ExpenseController(
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
     }
 
+    fun getRecurringBillById(id: String): RecurringBill? = repository.getRecurringBillById(id)
+
+    fun saveRecurringBill(
+        editingId: String?,
+        name: String,
+        amountRaw: String,
+        account: AccountType,
+        categoryId: String?,
+        repeatMonths: Int,
+        nextDueEpochDay: Long,
+        note: String,
+    ): String? {
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty()) return "Enter a bill name (for example: Electricity bill)."
+        val amountPaise = MoneyRules.parseRupeesToPaise(amountRaw)
+            ?: return "Enter a valid amount (up to 2 decimal places)."
+        if (amountPaise <= 0L) return "Amount must be more than ₹0.00."
+        val resolvedCategoryId = categoryId?.takeIf { it.isNotBlank() }
+            ?: return "Choose a category for this bill."
+        if (repeatMonths < 1) return "Repeat interval must be at least 1 month."
+
+        if (editingId == null) {
+            repository.addRecurringBill(
+                name = trimmedName,
+                amountPaise = amountPaise,
+                account = account,
+                categoryId = resolvedCategoryId,
+                repeatMonths = repeatMonths,
+                nextDueEpochDay = nextDueEpochDay,
+                note = note,
+            )
+        } else {
+            repository.updateRecurringBill(
+                id = editingId,
+                name = trimmedName,
+                amountPaise = amountPaise,
+                account = account,
+                categoryId = resolvedCategoryId,
+                repeatMonths = repeatMonths,
+                nextDueEpochDay = nextDueEpochDay,
+                note = note,
+            )
+        }
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return null
+    }
+
+    fun deleteRecurringBill(id: String) {
+        repository.deleteRecurringBill(id) ?: return
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    fun markRecurringBillPaid(
+        id: String,
+        paidAtMillis: Long = nowMillisProvider(),
+        allowNegative: Boolean = false,
+    ): SaveEntryResult {
+        val bill = repository.getRecurringBillById(id)
+            ?: return SaveEntryResult.Error("Fixed bill not found.")
+        val allActive = repository.listTransactions(includeDeleted = false)
+        val candidate = ExpenseTransaction(
+            id = UUID.randomUUID().toString(),
+            type = TransactionType.DEBIT,
+            amountPaise = bill.amountPaise,
+            account = bill.account,
+            categoryId = bill.categoryId,
+            note = bill.note ?: bill.name,
+            dateTimeMillis = paidAtMillis,
+            createdAtMillis = paidAtMillis,
+            updatedAtMillis = paidAtMillis,
+        )
+        if (!allowNegative && MoneyRules.wouldMakeAccountNegative(allActive, candidate)) {
+            val nextBalance = MoneyRules.calculateAccountBalancePaise(allActive + candidate, bill.account)
+            return SaveEntryResult.ConfirmNegative(
+                account = bill.account,
+                resultingBalancePaise = nextBalance,
+            )
+        }
+        val (savedTx, _) = repository.markRecurringBillPaid(id, paidAtMillis)
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return SaveEntryResult.Saved(savedTx)
+    }
+
     fun setReminderEnabled(enabled: Boolean) {
         preferences.setReminderEnabled(enabled)
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
@@ -393,6 +481,7 @@ class ExpenseController(
             recentTransactions = transactions.take(RECENT_LIMIT),
             categories = activeCategories,
             allCategories = allCategories,
+            recurringBills = repository.listRecurringBills(includeDeleted = false),
             undoDeletedId = undoDeletedId,
             undoMessage = undoMessage,
             isSyncing = isSyncing,

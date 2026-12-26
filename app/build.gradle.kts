@@ -24,8 +24,8 @@ android {
         applicationId = "com.jenil.expensetracker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         androidResources.localeFilters += arrayOf("en")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }

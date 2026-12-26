@@ -16,6 +16,7 @@ class ExpenseDatabaseHelper(context: Context) : SQLiteOpenHelper(
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(DatabaseContract.Categories.CREATE_SQL)
         db.execSQL(DatabaseContract.Transactions.CREATE_SQL)
+        db.execSQL(DatabaseContract.RecurringBills.CREATE_SQL)
         db.execSQL(DatabaseContract.Transactions.CREATE_INDEX_DATE_SQL)
         db.execSQL(DatabaseContract.Transactions.CREATE_INDEX_DELETED_SQL)
         db.execSQL(DatabaseContract.Transactions.CREATE_INDEX_ACCOUNT_SQL)
@@ -28,6 +29,9 @@ class ExpenseDatabaseHelper(context: Context) : SQLiteOpenHelper(
             db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_LOCATION_SQL)
             db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_LAT_SQL)
             db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_LNG_SQL)
+        }
+        if (oldVersion < 3) {
+            db.execSQL(DatabaseContract.RecurringBills.CREATE_SQL)
         }
     }
 

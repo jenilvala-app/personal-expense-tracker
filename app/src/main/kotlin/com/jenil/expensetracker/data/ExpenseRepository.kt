@@ -7,12 +7,14 @@ import com.jenil.expensetracker.domain.DefaultCategories
 import com.jenil.expensetracker.domain.EntryValidator
 import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.domain.RecurringBill
+import com.jenil.expensetracker.domain.RecurringBillRules
 import com.jenil.expensetracker.domain.TransactionType
 import java.util.UUID
 
 /**
- * Storage contract for transactions and categories so repositories and domain logic
- * can be unit-tested on the JVM without requiring Android framework stubs.
+ * Storage contract for transactions, categories, and fixed recurring bills so repositories
+ * and domain logic can be unit-tested on the JVM without requiring Android framework stubs.
  */
 interface ExpenseStorage {
     fun upsertTransaction(entry: ExpenseTransaction)
@@ -22,7 +24,14 @@ interface ExpenseStorage {
     fun upsertCategory(category: Category)
     fun findCategoryById(id: String): Category?
     fun getAllCategories(includeDeleted: Boolean): List<Category>
-    fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>)
+    fun upsertRecurringBill(bill: RecurringBill) {}
+    fun findRecurringBillById(id: String): RecurringBill? = null
+    fun getAllRecurringBills(includeDeleted: Boolean): List<RecurringBill> = emptyList()
+    fun replaceAllData(
+        categories: List<Category>,
+        transactions: List<ExpenseTransaction>,
+        recurringBills: List<RecurringBill> = emptyList(),
+    )
 }
 
 /**
@@ -181,14 +190,113 @@ class ExpenseRepository(
     fun calculateAccountBalancePaise(account: AccountType): Long =
         MoneyRules.calculateAccountBalancePaise(listTransactions(includeDeleted = false), account)
 
-    fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>) {
-        storage.replaceAllData(categories, transactions)
+    fun listRecurringBills(includeDeleted: Boolean = false): List<RecurringBill> =
+        storage.getAllRecurringBills(includeDeleted)
+
+    fun getRecurringBillById(id: String): RecurringBill? =
+        storage.findRecurringBillById(id)
+
+    fun addRecurringBill(
+        name: String,
+        amountPaise: Long,
+        account: AccountType,
+        categoryId: String,
+        repeatMonths: Int,
+        nextDueEpochDay: Long,
+        note: String? = null,
+        id: String = idGenerator(),
+    ): RecurringBill {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Bill name cannot be empty." }
+        require(amountPaise > 0L) { "Bill amount must be greater than zero." }
+        require(repeatMonths >= 1) { "Repeat interval must be at least 1 month." }
+        val bill = RecurringBill(
+            id = id,
+            name = trimmed,
+            amountPaise = amountPaise,
+            account = account,
+            categoryId = categoryId,
+            repeatMonths = repeatMonths,
+            nextDueEpochDay = nextDueEpochDay,
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            updatedAtMillis = clockMillis(),
+            deleted = false,
+        )
+        storage.upsertRecurringBill(bill)
+        return bill
+    }
+
+    fun updateRecurringBill(
+        id: String,
+        name: String,
+        amountPaise: Long,
+        account: AccountType,
+        categoryId: String,
+        repeatMonths: Int,
+        nextDueEpochDay: Long,
+        note: String? = null,
+    ): RecurringBill {
+        val existing = storage.findRecurringBillById(id)
+            ?: throw NoSuchElementException("Recurring bill not found: $id")
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Bill name cannot be empty." }
+        require(amountPaise > 0L) { "Bill amount must be greater than zero." }
+        require(repeatMonths >= 1) { "Repeat interval must be at least 1 month." }
+        val updated = existing.copy(
+            name = trimmed,
+            amountPaise = amountPaise,
+            account = account,
+            categoryId = categoryId,
+            repeatMonths = repeatMonths,
+            nextDueEpochDay = nextDueEpochDay,
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            updatedAtMillis = clockMillis(),
+        )
+        storage.upsertRecurringBill(updated)
+        return updated
+    }
+
+    fun deleteRecurringBill(id: String): RecurringBill? {
+        val existing = storage.findRecurringBillById(id) ?: return null
+        if (existing.deleted) return existing
+        val tombstone = existing.copy(deleted = true, updatedAtMillis = clockMillis())
+        storage.upsertRecurringBill(tombstone)
+        return tombstone
+    }
+
+    /** Records a real DEBIT entry for the bill and advances its next due date by `repeatMonths`. */
+    fun markRecurringBillPaid(id: String, paidAtMillis: Long = clockMillis()): Pair<ExpenseTransaction, RecurringBill> {
+        val bill = storage.findRecurringBillById(id)
+            ?: throw NoSuchElementException("Recurring bill not found: $id")
+        val tx = addTransaction(
+            type = TransactionType.DEBIT,
+            amountPaise = bill.amountPaise,
+            account = bill.account,
+            dateTimeMillis = paidAtMillis,
+            categoryId = bill.categoryId,
+            note = bill.note ?: bill.name,
+        )
+        val advanced = bill.copy(
+            nextDueEpochDay = RecurringBillRules.nextDueAfterPaying(bill.nextDueEpochDay, bill.repeatMonths),
+            updatedAtMillis = clockMillis(),
+        )
+        storage.upsertRecurringBill(advanced)
+        return tx to advanced
+    }
+
+    fun replaceAllData(
+        categories: List<Category>,
+        transactions: List<ExpenseTransaction>,
+        recurringBills: List<RecurringBill> = emptyList(),
+    ) {
+        storage.replaceAllData(categories, transactions, recurringBills)
     }
 
     fun clearAllAndReseedDefaults() {
         storage.replaceAllData(
             categories = DefaultCategories.seed(clockMillis()),
             transactions = emptyList(),
+            recurringBills = emptyList(),
         )
     }
 }

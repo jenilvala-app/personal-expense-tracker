@@ -5,10 +5,12 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.jenil.expensetracker.data.DatabaseContract.Categories
+import com.jenil.expensetracker.data.DatabaseContract.RecurringBills
 import com.jenil.expensetracker.data.DatabaseContract.Transactions
 import com.jenil.expensetracker.domain.AccountType
 import com.jenil.expensetracker.domain.Category
 import com.jenil.expensetracker.domain.ExpenseTransaction
+import com.jenil.expensetracker.domain.RecurringBill
 import com.jenil.expensetracker.domain.TransactionType
 
 /** SQLite-backed implementation of [ExpenseStorage]. */
@@ -164,12 +166,72 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
         return results
     }
 
-    override fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>) {
+    override fun upsertRecurringBill(bill: RecurringBill) {
+        val values = ContentValues().apply {
+            put(RecurringBills.COL_ID, bill.id)
+            put(RecurringBills.COL_NAME, bill.name)
+            put(RecurringBills.COL_AMOUNT_PAISE, bill.amountPaise)
+            put(RecurringBills.COL_ACCOUNT, bill.account.dbValue)
+            put(RecurringBills.COL_CATEGORY_ID, bill.categoryId)
+            put(RecurringBills.COL_REPEAT_MONTHS, bill.repeatMonths)
+            put(RecurringBills.COL_NEXT_DUE_EPOCH_DAY, bill.nextDueEpochDay)
+            if (bill.note != null) put(RecurringBills.COL_NOTE, bill.note) else putNull(RecurringBills.COL_NOTE)
+            put(RecurringBills.COL_UPDATED_AT, bill.updatedAtMillis)
+            put(RecurringBills.COL_DELETED, if (bill.deleted) 1 else 0)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict(
+            RecurringBills.TABLE,
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    override fun findRecurringBillById(id: String): RecurringBill? {
+        dbHelper.readableDatabase.query(
+            RecurringBills.TABLE,
+            null,
+            "${RecurringBills.COL_ID} = ?",
+            arrayOf(id),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.readRecurringBill() else null
+        }
+    }
+
+    override fun getAllRecurringBills(includeDeleted: Boolean): List<RecurringBill> {
+        val selection = if (includeDeleted) null else "${RecurringBills.COL_DELETED} = 0"
+        val results = mutableListOf<RecurringBill>()
+        dbHelper.readableDatabase.query(
+            RecurringBills.TABLE,
+            null,
+            selection,
+            null,
+            null,
+            null,
+            "${RecurringBills.COL_NEXT_DUE_EPOCH_DAY} ASC, ${RecurringBills.COL_NAME} ASC",
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                results += cursor.readRecurringBill()
+            }
+        }
+        return results
+    }
+
+    override fun replaceAllData(
+        categories: List<Category>,
+        transactions: List<ExpenseTransaction>,
+        recurringBills: List<RecurringBill>,
+    ) {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
         try {
             db.delete(Categories.TABLE, null, null)
             db.delete(Transactions.TABLE, null, null)
+            db.delete(RecurringBills.TABLE, null, null)
             for (category in categories) {
                 val values = ContentValues().apply {
                     put(Categories.COL_ID, category.id)
@@ -199,10 +261,41 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
                 }
                 db.insertWithOnConflict(Transactions.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
+            for (bill in recurringBills) {
+                val values = ContentValues().apply {
+                    put(RecurringBills.COL_ID, bill.id)
+                    put(RecurringBills.COL_NAME, bill.name)
+                    put(RecurringBills.COL_AMOUNT_PAISE, bill.amountPaise)
+                    put(RecurringBills.COL_ACCOUNT, bill.account.dbValue)
+                    put(RecurringBills.COL_CATEGORY_ID, bill.categoryId)
+                    put(RecurringBills.COL_REPEAT_MONTHS, bill.repeatMonths)
+                    put(RecurringBills.COL_NEXT_DUE_EPOCH_DAY, bill.nextDueEpochDay)
+                    if (bill.note != null) put(RecurringBills.COL_NOTE, bill.note) else putNull(RecurringBills.COL_NOTE)
+                    put(RecurringBills.COL_UPDATED_AT, bill.updatedAtMillis)
+                    put(RecurringBills.COL_DELETED, if (bill.deleted) 1 else 0)
+                }
+                db.insertWithOnConflict(RecurringBills.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+    }
+
+    private fun Cursor.readRecurringBill(): RecurringBill {
+        val noteIdx = getColumnIndexOrThrow(RecurringBills.COL_NOTE)
+        return RecurringBill(
+            id = getString(getColumnIndexOrThrow(RecurringBills.COL_ID)),
+            name = getString(getColumnIndexOrThrow(RecurringBills.COL_NAME)),
+            amountPaise = getLong(getColumnIndexOrThrow(RecurringBills.COL_AMOUNT_PAISE)),
+            account = AccountType.fromDbValue(getString(getColumnIndexOrThrow(RecurringBills.COL_ACCOUNT))),
+            categoryId = getString(getColumnIndexOrThrow(RecurringBills.COL_CATEGORY_ID)),
+            repeatMonths = getInt(getColumnIndexOrThrow(RecurringBills.COL_REPEAT_MONTHS)),
+            nextDueEpochDay = getLong(getColumnIndexOrThrow(RecurringBills.COL_NEXT_DUE_EPOCH_DAY)),
+            note = if (isNull(noteIdx)) null else getString(noteIdx),
+            updatedAtMillis = getLong(getColumnIndexOrThrow(RecurringBills.COL_UPDATED_AT)),
+            deleted = getInt(getColumnIndexOrThrow(RecurringBills.COL_DELETED)) != 0,
+        )
     }
 
     private fun Cursor.readTransaction(): ExpenseTransaction {

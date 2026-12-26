@@ -174,6 +174,7 @@ class MoneyRulesTest {
 internal class InMemoryExpenseStorage : ExpenseStorage {
     private val tx = linkedMapOf<String, ExpenseTransaction>()
     private val cats = linkedMapOf<String, Category>()
+    private val bills = linkedMapOf<String, com.jenil.expensetracker.domain.RecurringBill>()
 
     override fun upsertTransaction(entry: ExpenseTransaction) {
         tx[entry.id] = entry
@@ -199,10 +200,27 @@ internal class InMemoryExpenseStorage : ExpenseStorage {
     override fun getAllCategories(includeDeleted: Boolean): List<Category> =
         cats.values.filter { includeDeleted || !it.deleted }
 
-    override fun replaceAllData(categories: List<Category>, transactions: List<ExpenseTransaction>) {
+    override fun upsertRecurringBill(bill: com.jenil.expensetracker.domain.RecurringBill) {
+        bills[bill.id] = bill
+    }
+
+    override fun findRecurringBillById(id: String): com.jenil.expensetracker.domain.RecurringBill? = bills[id]
+
+    override fun getAllRecurringBills(includeDeleted: Boolean): List<com.jenil.expensetracker.domain.RecurringBill> =
+        bills.values
+            .filter { includeDeleted || !it.deleted }
+            .sortedWith(compareBy<com.jenil.expensetracker.domain.RecurringBill> { it.nextDueEpochDay }.thenBy { it.name })
+
+    override fun replaceAllData(
+        categories: List<Category>,
+        transactions: List<ExpenseTransaction>,
+        recurringBills: List<com.jenil.expensetracker.domain.RecurringBill>,
+    ) {
         cats.clear()
         tx.clear()
+        bills.clear()
         categories.forEach { cats[it.id] = it }
         transactions.forEach { tx[it.id] = it }
+        recurringBills.forEach { bills[it.id] = it }
     }
 }

@@ -99,12 +99,23 @@ data class PeriodWindow(
     }
 }
 
-/** Category spending row inside a report. */
+/** Category spending row inside a report or fixed-bills split. */
 data class CategorySpend(
     val categoryId: String,
     val categoryName: String,
     val amountPaise: Long,
     val share: Float,
+    val percent: Int = 0,
+    val entryCount: Int = 0,
+)
+
+/** Summary of active fixed/recurring bills (monthly equivalent + due counts + category split). */
+data class FixedBillsSummary(
+    val totalActiveBills: Int,
+    val monthlyEquivalentPaise: Long,
+    val dueNowCount: Int,
+    val upcomingCount: Int,
+    val categoryBreakdown: List<CategorySpend>,
 )
 
 /** Single bar inside the simple spending chart. */
@@ -224,6 +235,7 @@ object ReportsLogic {
         var spentUpi = 0L
         var spentCash = 0L
         val categoryTotals = linkedMapOf<String, Long>()
+        val categoryCounts = linkedMapOf<String, Int>()
         val categoryNames = categories.associate { it.id to it.name }
 
         for (entry in currentEntries) {
@@ -233,6 +245,7 @@ object ReportsLogic {
                     if (entry.account == AccountType.UPI) spentUpi += entry.amountPaise else spentCash += entry.amountPaise
                     val catId = entry.categoryId ?: "cat_other"
                     categoryTotals[catId] = (categoryTotals[catId] ?: 0L) + entry.amountPaise
+                    categoryCounts[catId] = (categoryCounts[catId] ?: 0) + 1
                 }
                 TransactionType.CREDIT -> {
                     totalIncome += entry.amountPaise
@@ -251,11 +264,15 @@ object ReportsLogic {
         val breakdown = categoryTotals.entries
             .sortedByDescending { it.value }
             .map { (catId, amount) ->
+                val share = if (totalSpent > 0L) amount.toFloat() / totalSpent.toFloat() else 0f
+                val pct = if (totalSpent > 0L) ((amount * 100L + totalSpent / 2L) / totalSpent).toInt() else 0
                 CategorySpend(
                     categoryId = catId,
                     categoryName = categoryNames[catId] ?: "Other",
                     amountPaise = amount,
-                    share = if (totalSpent > 0L) amount.toFloat() / totalSpent.toFloat() else 0f,
+                    share = share,
+                    percent = pct,
+                    entryCount = categoryCounts[catId] ?: 0,
                 )
             }
 
@@ -279,6 +296,53 @@ object ReportsLogic {
             comparisonText = formatComparison(delta, window.type),
             categoryBreakdown = breakdown,
             chartBuckets = buckets,
+        )
+    }
+
+    /** Computes monthly-equivalent total and category-wise split of active fixed/recurring bills. */
+    fun buildFixedBillsSummary(
+        bills: List<RecurringBill>,
+        categories: List<Category>,
+        today: LocalDate,
+    ): FixedBillsSummary {
+        val active = bills.filter { !it.deleted }
+        val catNames = categories.associate { it.id to it.name }
+        val totals = linkedMapOf<String, Long>()
+        val counts = linkedMapOf<String, Int>()
+        var monthlyTotal = 0L
+        var dueNow = 0
+        var upcoming = 0
+
+        for (bill in active) {
+            val eq = RecurringBillRules.monthlyEquivalentPaise(bill)
+            monthlyTotal += eq
+            totals[bill.categoryId] = (totals[bill.categoryId] ?: 0L) + eq
+            counts[bill.categoryId] = (counts[bill.categoryId] ?: 0) + 1
+            if (RecurringBillRules.isDueOrOverdue(bill, today)) dueNow++
+            else if (RecurringBillRules.isDueSoon(bill, today, withinDays = 7L)) upcoming++
+        }
+
+        val breakdown = totals.entries
+            .sortedByDescending { it.value }
+            .map { (catId, monthlyAmount) ->
+                val share = if (monthlyTotal > 0L) monthlyAmount.toFloat() / monthlyTotal.toFloat() else 0f
+                val pct = if (monthlyTotal > 0L) ((monthlyAmount * 100L + monthlyTotal / 2L) / monthlyTotal).toInt() else 0
+                CategorySpend(
+                    categoryId = catId,
+                    categoryName = catNames[catId] ?: "Other",
+                    amountPaise = monthlyAmount,
+                    share = share,
+                    percent = pct,
+                    entryCount = counts[catId] ?: 0,
+                )
+            }
+
+        return FixedBillsSummary(
+            totalActiveBills = active.size,
+            monthlyEquivalentPaise = monthlyTotal,
+            dueNowCount = dueNow,
+            upcomingCount = upcoming,
+            categoryBreakdown = breakdown,
         )
     }
 
