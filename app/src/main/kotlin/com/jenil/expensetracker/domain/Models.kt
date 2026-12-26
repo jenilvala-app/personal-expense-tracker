@@ -42,6 +42,10 @@ data class ExpenseTransaction(
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
     val deleted: Boolean = false,
+    val receiptPhotoName: String? = null,
+    val locationName: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 /** Spending category with soft-delete support for future Drive sync. */

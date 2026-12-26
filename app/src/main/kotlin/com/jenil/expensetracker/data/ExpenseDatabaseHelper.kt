@@ -23,7 +23,12 @@ class ExpenseDatabaseHelper(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the initial schema; future migrations will preserve user data here.
+        if (oldVersion < 2) {
+            db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_PHOTO_SQL)
+            db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_LOCATION_SQL)
+            db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_LAT_SQL)
+            db.execSQL(DatabaseContract.Transactions.MIGRATE_V1_TO_V2_LNG_SQL)
+        }
     }
 
     internal fun seedDefaultCategories(db: SQLiteDatabase, timestampMillis: Long) {

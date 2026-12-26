@@ -24,8 +24,8 @@ android {
         applicationId = "com.jenil.expensetracker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         androidResources.localeFilters += arrayOf("en")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
@@ -77,5 +77,6 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.play.services.auth)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.exifinterface)
     testImplementation("junit:junit:4.13.2")
 }

@@ -118,6 +118,10 @@ class ExpenseController(
         note: String,
         dateTimeMillis: Long,
         allowNegative: Boolean = false,
+        receiptPhotoName: String? = null,
+        locationName: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ): SaveEntryResult {
         val amountPaise = MoneyRules.parseRupeesToPaise(amountRaw)
             ?: return SaveEntryResult.Error("Enter a valid amount (up to 2 decimal places).")
@@ -142,6 +146,8 @@ class ExpenseController(
         } else {
             null
         }
+        val resolvedPhotoName = receiptPhotoName?.takeIf { it.isNotBlank() }
+        val resolvedLocationName = locationName?.trim()?.takeIf { it.isNotEmpty() }
 
         val allActive = repository.listTransactions(includeDeleted = false)
         val candidateId = editingId ?: UUID.randomUUID().toString()
@@ -158,6 +164,10 @@ class ExpenseController(
             createdAtMillis = now,
             updatedAtMillis = now,
             deleted = false,
+            receiptPhotoName = resolvedPhotoName,
+            locationName = resolvedLocationName,
+            latitude = latitude,
+            longitude = longitude,
         )
 
         if (!allowNegative && (type == TransactionType.DEBIT || type == TransactionType.TRANSFER)) {
@@ -181,6 +191,10 @@ class ExpenseController(
                 categoryId = resolvedCategoryId,
                 note = note,
                 dateTimeMillis = dateTimeMillis,
+                receiptPhotoName = resolvedPhotoName,
+                locationName = resolvedLocationName,
+                latitude = latitude,
+                longitude = longitude,
             )
         } else {
             repository.updateTransaction(
@@ -192,6 +206,10 @@ class ExpenseController(
                 categoryId = resolvedCategoryId,
                 note = note,
                 dateTimeMillis = dateTimeMillis,
+                receiptPhotoName = resolvedPhotoName,
+                locationName = resolvedLocationName,
+                latitude = latitude,
+                longitude = longitude,
             )
         }
 

@@ -94,6 +94,10 @@ class ExpenseRepository(
         categoryId: String? = null,
         note: String? = null,
         id: String = idGenerator(),
+        receiptPhotoName: String? = null,
+        locationName: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ): ExpenseTransaction {
         val now = clockMillis()
         val entry = ExpenseTransaction(
@@ -108,6 +112,10 @@ class ExpenseRepository(
             createdAtMillis = now,
             updatedAtMillis = now,
             deleted = false,
+            receiptPhotoName = receiptPhotoName?.takeIf { it.isNotBlank() },
+            locationName = locationName?.trim()?.takeIf { it.isNotEmpty() },
+            latitude = latitude,
+            longitude = longitude,
         )
         EntryValidator.requireValid(entry)
         storage.upsertTransaction(entry)
@@ -123,6 +131,10 @@ class ExpenseRepository(
         toAccount: AccountType? = null,
         categoryId: String? = null,
         note: String? = null,
+        receiptPhotoName: String? = null,
+        locationName: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ): ExpenseTransaction {
         val existing = storage.findTransactionById(id)
             ?: throw NoSuchElementException("Transaction not found: $id")
@@ -135,6 +147,10 @@ class ExpenseRepository(
             note = note?.trim()?.takeIf { it.isNotEmpty() },
             dateTimeMillis = dateTimeMillis,
             updatedAtMillis = clockMillis(),
+            receiptPhotoName = receiptPhotoName?.takeIf { it.isNotBlank() },
+            locationName = locationName?.trim()?.takeIf { it.isNotEmpty() },
+            latitude = latitude,
+            longitude = longitude,
         )
         EntryValidator.requireValid(updated)
         storage.upsertTransaction(updated)

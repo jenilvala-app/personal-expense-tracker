@@ -1,7 +1,7 @@
 package com.jenil.expensetracker.domain
 
 const val BACKUP_FILE_NAME = "expense_backup.json"
-const val BACKUP_SCHEMA_VERSION = 1
+const val BACKUP_SCHEMA_VERSION = 2
 
 /** Serialized contents of `expense_backup.json` stored in Google Drive `appDataFolder`. */
 data class BackupPayload(
@@ -104,7 +104,11 @@ object BackupCodec {
             sb.append("\"date_time\":").append(tx.dateTimeMillis).append(',')
             sb.append("\"created_at\":").append(tx.createdAtMillis).append(',')
             sb.append("\"updated_at\":").append(tx.updatedAtMillis).append(',')
-            sb.append("\"deleted\":").append(tx.deleted)
+            sb.append("\"deleted\":").append(tx.deleted).append(',')
+            sb.append("\"receipt_photo_name\":").appendJsonNullableString(tx.receiptPhotoName).append(',')
+            sb.append("\"location_name\":").appendJsonNullableString(tx.locationName).append(',')
+            sb.append("\"latitude\":").append(tx.latitude ?: "null").append(',')
+            sb.append("\"longitude\":").append(tx.longitude ?: "null")
             sb.append('}')
         }
         sb.append("]}")
@@ -162,6 +166,10 @@ object BackupCodec {
                     createdAtMillis = obj.requireLong("created_at"),
                     updatedAtMillis = obj.requireLong("updated_at"),
                     deleted = obj.requireBoolean("deleted"),
+                    receiptPhotoName = obj.optionalString("receipt_photo_name"),
+                    locationName = obj.optionalString("location_name"),
+                    latitude = obj.optionalDouble("latitude"),
+                    longitude = obj.optionalDouble("longitude"),
                 )
                 EntryValidator.requireValid(entry)
                 entry
@@ -224,6 +232,15 @@ object BackupCodec {
         return v
     }
 
+    private fun Map<*, *>.optionalDouble(key: String): Double? {
+        if (!containsKey(key) || this[key] == null) return null
+        return when (val v = this[key]) {
+            is Double -> v.takeIf { it.isFinite() }
+            is Long -> v.toDouble()
+            else -> throw IllegalArgumentException("Invalid decimal field '$key'.")
+        }
+    }
+
     private fun Map<*, *>.requireBoolean(key: String): Boolean {
         val v = this[key]
         require(v is Boolean) { "Missing or invalid boolean field '$key'." }
@@ -251,7 +268,7 @@ object BackupCodec {
                 't' -> readLiteral("true", true)
                 'f' -> readLiteral("false", false)
                 'n' -> readLiteral("null", null)
-                '-', in '0'..'9' -> readLong()
+                '-', in '0'..'9' -> readNumber()
                 else -> throw IllegalArgumentException("Unexpected character '${text[pos]}' at index $pos.")
             }
         }
@@ -337,15 +354,27 @@ object BackupCodec {
             throw IllegalArgumentException("Unterminated string literal.")
         }
 
-        private fun readLong(): Long {
+        private fun readNumber(): Number {
             val start = pos
             if (peek() == '-') pos++
             require(pos < text.length && text[pos].isDigit()) { "Invalid number at index $start." }
             while (pos < text.length && text[pos].isDigit()) pos++
-            require(pos >= text.length || text[pos] !in charArrayOf('.', 'e', 'E')) {
-                "Unexpected decimal or exponent in integer field at index $start."
+            var isDecimal = false
+            if (peek() == '.') {
+                isDecimal = true
+                pos++
+                require(pos < text.length && text[pos].isDigit()) { "Invalid decimal at index $start." }
+                while (pos < text.length && text[pos].isDigit()) pos++
             }
-            return text.substring(start, pos).toLong()
+            if (peek() == 'e' || peek() == 'E') {
+                isDecimal = true
+                pos++
+                if (peek() == '+' || peek() == '-') pos++
+                require(pos < text.length && text[pos].isDigit()) { "Invalid exponent at index $start." }
+                while (pos < text.length && text[pos].isDigit()) pos++
+            }
+            val token = text.substring(start, pos)
+            return if (isDecimal) token.toDouble() else token.toLong()
         }
 
         private fun <T> readLiteral(literal: String, value: T): T {

@@ -182,4 +182,31 @@ object ExpenseIcons {
             moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
         }
     }
+
+    val Camera: ImageVector by lazy {
+        expenseIcon("Camera") {
+            moveTo(4f, 8.5f); lineTo(7.5f, 8.5f); lineTo(9.2f, 6f); lineTo(14.8f, 6f); lineTo(16.5f, 8.5f); lineTo(20f, 8.5f)
+            lineTo(20f, 18.5f); lineTo(4f, 18.5f); close()
+            circle(12f, 13.2f, 3.1f)
+        }
+    }
+
+    val Photo: ImageVector by lazy {
+        expenseIcon("Photo") {
+            moveTo(4f, 6f); lineTo(20f, 6f); lineTo(20f, 18f); lineTo(4f, 18f); close()
+            circle(9f, 10.2f, 1.4f)
+            moveTo(5f, 16.8f); lineTo(10.5f, 12.2f); lineTo(14f, 15.2f); lineTo(16.2f, 13.4f); lineTo(19f, 16.8f)
+        }
+    }
+
+    val LocationPin: ImageVector by lazy {
+        expenseIcon("LocationPin") {
+            moveTo(12f, 20.5f)
+            curveTo(8f, 16f, 6f, 13.2f, 6f, 10f)
+            arcTo(6f, 6f, 0f, true, true, 18f, 10f)
+            curveTo(18f, 13.2f, 16f, 16f, 12f, 20.5f)
+            close()
+            circle(12f, 10f, 2.2f)
+        }
+    }
 }

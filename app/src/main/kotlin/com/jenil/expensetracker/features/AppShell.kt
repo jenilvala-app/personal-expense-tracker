@@ -70,6 +70,8 @@ import com.jenil.expensetracker.services.CsvShareService
 import com.jenil.expensetracker.services.DriveDeleteResult
 import com.jenil.expensetracker.services.GoogleAuthService
 import com.jenil.expensetracker.services.HttpGoogleDriveClient
+import com.jenil.expensetracker.services.ReceiptPhotoService
+import com.jenil.expensetracker.services.ReceiptPhotoStore
 import com.jenil.expensetracker.services.ReminderScheduler
 import com.jenil.expensetracker.ui.components.ExpensePlusButton
 import com.jenil.expensetracker.ui.components.ExpensePrimaryButton
@@ -131,8 +133,30 @@ fun AppShell() {
     }
     val authService = remember { GoogleAuthService() }
     val driveClient = remember { HttpGoogleDriveClient() }
-    val syncCoordinator = remember(repository, driveClient) {
-        BackupSyncCoordinator(repository = repository, remoteClient = driveClient)
+    val photoStore = remember(context) {
+        object : ReceiptPhotoStore {
+            override fun exists(fileName: String): Boolean =
+                ReceiptPhotoService.receiptFile(context, fileName).exists()
+
+            override fun readBytes(fileName: String): ByteArray? =
+                runCatching {
+                    val file = ReceiptPhotoService.receiptFile(context, fileName)
+                    if (file.exists()) file.readBytes() else null
+                }.getOrNull()
+
+            override fun writeBytes(fileName: String, bytes: ByteArray) {
+                runCatching {
+                    ReceiptPhotoService.receiptFile(context, fileName).writeBytes(bytes)
+                }
+            }
+        }
+    }
+    val syncCoordinator = remember(repository, driveClient, photoStore) {
+        BackupSyncCoordinator(
+            repository = repository,
+            remoteClient = driveClient,
+            photoStore = photoStore,
+        )
     }
 
     var uiState by remember { mutableStateOf(controller.state) }
@@ -374,6 +398,7 @@ fun AppShell() {
         settingsMessage = null
         cachedAccessToken = null
         ReminderScheduler.cancel(context)
+        ReceiptPhotoService.clearAllReceipts(context)
         isAppLocked = false
         controller.logoutAndClearLocalData()
         syncState()
@@ -479,6 +504,7 @@ fun AppShell() {
             }
 
             ReminderScheduler.cancel(context)
+            ReceiptPhotoService.clearAllReceipts(context)
             cachedAccessToken = null
             isAppLocked = false
             controller.logoutAndClearLocalData()
@@ -514,6 +540,7 @@ fun AppShell() {
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    suppressNextAutoLock = false
                     controller.refresh()
                     syncState()
                     if (!isAppLocked && !isDeletingAll && controller.state.authState.isGoogleSignedIn && !controller.state.isSyncing) {
@@ -585,7 +612,8 @@ fun AppShell() {
                             defaultAccount = uiState.lastUsedAccount,
                             categories = uiState.categories,
                             onBack = { mainStack.pop() },
-                            onSave = { editingId, type, amountRaw, account, toAccount, categoryId, note, dateTimeMillis, allowNegative ->
+                            onSuppressAutoLock = { suppressNextAutoLock = it },
+                            onSave = { editingId, type, amountRaw, account, toAccount, categoryId, note, dateTimeMillis, allowNegative, receiptPhotoName, locationName, latitude, longitude ->
                                 val result = controller.saveEntry(
                                     editingId = editingId,
                                     type = type,
@@ -596,6 +624,10 @@ fun AppShell() {
                                     note = note,
                                     dateTimeMillis = dateTimeMillis,
                                     allowNegative = allowNegative,
+                                    receiptPhotoName = receiptPhotoName,
+                                    locationName = locationName,
+                                    latitude = latitude,
+                                    longitude = longitude,
                                 )
                                 if (result is SaveEntryResult.Saved) syncState()
                                 result

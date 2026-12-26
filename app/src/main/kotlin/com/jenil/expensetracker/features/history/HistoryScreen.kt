@@ -84,7 +84,7 @@ fun HistoryScreen(
             IrisSearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = "Search by note",
+                placeholder = "Search note or location",
                 glass = false,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
@@ -202,7 +202,7 @@ fun HistoryScreen(
                     Spacer(Modifier.height(2.dp))
                     IrisText(
                         if (filter.isActive) {
-                            "Try a different note search or clear filters."
+                            "Try a different search or clear filters."
                         } else {
                             "Entries you add will appear here grouped by date."
                         },

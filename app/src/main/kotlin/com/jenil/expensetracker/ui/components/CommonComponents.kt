@@ -1,6 +1,8 @@
 package com.jenil.expensetracker.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +13,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,11 +32,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.TransactionType
+import com.jenil.expensetracker.services.ReceiptPhotoService
+import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
 import com.jenil.expensetracker.ui.theme.LocalReducedMotion
 import com.jenil.expensetracker.ui.theme.TransactionVisuals
@@ -65,7 +75,9 @@ import dev.irisui.effects.touchGlow
 import dev.irisui.effects.touchMotion
 import dev.irisui.inputs.IrisLoadingSpinner
 import dev.irisui.popups.IrisDialogContainer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -305,6 +317,12 @@ fun TransactionRow(
         }
         append(" · ")
         append(DateFormatting.formatEntryTimestamp(entry.dateTimeMillis))
+        if (!entry.locationName.isNullOrBlank()) {
+            append(" · ")
+            append(entry.locationName)
+        } else if (!entry.receiptPhotoName.isNullOrBlank()) {
+            append(" · Bill photo")
+        }
     }
 
     IrisListItem(
@@ -319,16 +337,29 @@ fun TransactionRow(
             )
         },
         trailing = {
-            IrisText(
-                text = TransactionVisuals.displayAmount(entry),
-                style = IrisTheme.typography.label.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = amountColor,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (!entry.receiptPhotoName.isNullOrBlank()) {
+                    IrisIcon(
+                        ExpenseIcons.Photo,
+                        "Has bill photo",
+                        tint = colors.contentTertiary,
+                        size = 14.dp,
+                    )
+                }
+                IrisText(
+                    text = TransactionVisuals.displayAmount(entry),
+                    style = IrisTheme.typography.label.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = amountColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                )
+            }
         },
         onClick = onClick,
     )
@@ -490,6 +521,207 @@ fun ExpensePullToRefresh(
                         style = IrisTheme.typography.caption,
                         color = if (ready) colors.content else colors.contentSecondary,
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen pinch-to-zoom receipt viewer with dark translucent glass controls
+ * so combined bills are easy to read in both Light and Dark themes.
+ */
+@Composable
+fun ReceiptPhotoViewerOverlay(
+    fileName: String,
+    locationName: String?,
+    latitude: Double?,
+    longitude: Double?,
+    onOpenInMaps: (() -> Unit)?,
+    onRemove: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = IrisTheme.colors
+    var bitmap by remember(fileName) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var loaded by remember(fileName) { mutableStateOf(false) }
+    var scale by remember(fileName) { mutableFloatStateOf(1f) }
+    var offset by remember(fileName) { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(fileName) {
+        loaded = false
+        bitmap = withContext(Dispatchers.IO) {
+            ReceiptPhotoService.loadPreviewBitmap(
+                ReceiptPhotoService.receiptFile(context, fileName),
+                maxSizePx = 1600,
+            )
+        }
+        loaded = true
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.94f)),
+    ) {
+        when {
+            !loaded -> {
+                IrisLoadingSpinner(
+                    size = 28.dp,
+                    color = Color.White,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            bitmap == null -> {
+                Column(
+                    Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    IrisIcon(ExpenseIcons.Photo, null, tint = Color.White.copy(alpha = 0.7f), size = 36.dp)
+                    IrisText(
+                        "Bill photo is not on this phone yet",
+                        style = IrisTheme.typography.headline,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                    )
+                    IrisText(
+                        "Connect to the internet and pull down to refresh from Google Drive.",
+                        style = IrisTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            else -> {
+                Image(
+                    bitmap = bitmap!!.asImageBitmap(),
+                    contentDescription = "Bill photo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(fileName) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                                scale = nextScale
+                                offset = if (nextScale > 1f) {
+                                    Offset(
+                                        x = (offset.x + pan.x).coerceIn(-600f * nextScale, 600f * nextScale),
+                                        y = (offset.y + pan.y).coerceIn(-900f * nextScale, 900f * nextScale),
+                                    )
+                                } else {
+                                    Offset.Zero
+                                }
+                            }
+                        }
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
+                )
+            }
+        }
+
+        // Top bar with guaranteed-contrast close pill over any bright or dark receipt.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IrisText(
+                if (scale > 1.05f) "Pinch to zoom (${String.format(java.util.Locale.ENGLISH, "%.1f", scale)}x)" else "Bill photo",
+                style = IrisTheme.typography.headline,
+                color = Color.White,
+            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .touchMotion(shape = IrisTheme.shapes.pill, highlightAlpha = 0f)
+                    .clip(IrisTheme.shapes.pill)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .buttonRim(IrisTheme.shapes.pill, 0.22f)
+                    .irisClickable(onDismiss, haptic = IrisHaptic.Tap),
+                contentAlignment = Alignment.Center,
+            ) {
+                IrisIcon(IrisIcons.Close, "Close photo", tint = Color.White, size = 20.dp)
+            }
+        }
+
+        val hasLocationText = !locationName.isNullOrBlank()
+        val hasGps = latitude != null && longitude != null
+        if (hasLocationText || hasGps || onRemove != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .clip(IrisTheme.shapes.card)
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .buttonRim(IrisTheme.shapes.card, 0.16f)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (hasLocationText || hasGps) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IrisIcon(ExpenseIcons.LocationPin, null, tint = Color.White, size = 18.dp)
+                        IrisText(
+                            locationName?.takeIf { it.isNotBlank() }
+                                ?: ReceiptPhotoService.formatCoordinates(latitude!!, longitude!!),
+                            style = IrisTheme.typography.bodySmall,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hasGps && onOpenInMaps != null) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .touchMotion(shape = IrisTheme.shapes.pill, highlightAlpha = 0f)
+                                .clip(IrisTheme.shapes.pill)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .buttonRim(IrisTheme.shapes.pill, 0.22f)
+                                .irisClickable(onOpenInMaps, haptic = IrisHaptic.Tap),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IrisText("Open in Maps", style = IrisTheme.typography.chip, color = Color.White)
+                        }
+                    }
+                    if (onRemove != null) {
+                        Box(
+                            Modifier
+                                .height(42.dp)
+                                .touchMotion(shape = IrisTheme.shapes.pill, highlightAlpha = 0f)
+                                .clip(IrisTheme.shapes.pill)
+                                .background(colors.destructive.copy(alpha = 0.22f))
+                                .buttonRim(IrisTheme.shapes.pill, 0.22f)
+                                .irisClickable(onRemove, haptic = IrisHaptic.Tap)
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IrisText("Remove", style = IrisTheme.typography.chip, color = Color(0xFFFF8A80))
+                        }
+                    }
                 }
             }
         }

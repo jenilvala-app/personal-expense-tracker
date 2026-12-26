@@ -27,7 +27,7 @@ object CsvExporter {
             .sortedBy { it.dateTimeMillis }
 
         val sb = StringBuilder()
-        sb.append("Date,Time,Type,Amount (INR),Account,To Account,Category,Note\r\n")
+        sb.append("Date,Time,Type,Amount (INR),Account,To Account,Category,Note,Location\r\n")
         for (entry in filtered) {
             val dt = Instant.ofEpochMilli(entry.dateTimeMillis).atZone(zone)
             val dateStr = dt.toLocalDate().format(dateFmt)
@@ -47,6 +47,7 @@ object CsvExporter {
             }
             val categoryStr = entry.categoryId?.let { categoryNames[it] } ?: ""
             val noteStr = entry.note.orEmpty()
+            val locationStr = entry.locationName.orEmpty()
 
             sb.append(escapeCsv(dateStr)).append(',')
             sb.append(escapeCsv(timeStr)).append(',')
@@ -55,7 +56,8 @@ object CsvExporter {
             sb.append(escapeCsv(accountStr)).append(',')
             sb.append(escapeCsv(toAccountStr)).append(',')
             sb.append(escapeCsv(sanitizeSpreadsheetFormula(categoryStr))).append(',')
-            sb.append(escapeCsv(sanitizeSpreadsheetFormula(noteStr))).append("\r\n")
+            sb.append(escapeCsv(sanitizeSpreadsheetFormula(noteStr))).append(',')
+            sb.append(escapeCsv(sanitizeSpreadsheetFormula(locationStr))).append("\r\n")
         }
         return sb.toString()
     }

@@ -56,7 +56,7 @@ class Phase7Test {
         )
         val lines = csv.trimEnd('\r', '\n').split("\r\n")
         assertEquals(2, lines.size)
-        assertEquals("Date,Time,Type,Amount (INR),Account,To Account,Category,Note", lines[0])
+        assertEquals("Date,Time,Type,Amount (INR),Account,To Account,Category,Note,Location", lines[0])
         assertTrue(lines[1].contains("2026-12-10,14:30,Spend,125.50,UPI,,Coffee Shop,"))
         assertTrue(lines[1].contains("\"'=SUM(A1), \"\"special\"\"\""))
     }

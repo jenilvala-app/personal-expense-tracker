@@ -149,7 +149,8 @@ object ReportsLogic {
             if (entry.deleted) return@filter false
             if (needle.isNotEmpty()) {
                 val matchesNote = entry.note?.lowercase(Locale.ENGLISH)?.contains(needle) == true
-                if (!matchesNote) return@filter false
+                val matchesLocation = entry.locationName?.lowercase(Locale.ENGLISH)?.contains(needle) == true
+                if (!matchesNote && !matchesLocation) return@filter false
             }
             if (filter.account != null) {
                 val matchesAccount = entry.account == filter.account || entry.toAccount == filter.account

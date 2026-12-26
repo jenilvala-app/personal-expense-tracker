@@ -14,6 +14,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.UnknownHostException
 
+/** Metadata entry for a file inside Google Drive `appDataFolder`. */
+internal data class DriveAppDataFile(val id: String, val name: String)
+
 /** Outcome of downloading `expense_backup.json` from Google Drive `appDataFolder`. */
 sealed interface DriveDownloadResult {
     data class Found(val fileId: String, val content: String) : DriveDownloadResult
@@ -29,7 +32,7 @@ sealed interface DriveUploadResult {
     data class OfflineOrError(val message: String) : DriveUploadResult
 }
 
-/** Outcome of deleting `expense_backup.json` from Google Drive `appDataFolder`. */
+/** Outcome of deleting files from Google Drive `appDataFolder`. */
 sealed interface DriveDeleteResult {
     data object Deleted : DriveDeleteResult
     data object Unauthorized : DriveDeleteResult
@@ -41,6 +44,11 @@ interface DriveRemoteClient {
     suspend fun downloadBackup(accessToken: String): DriveDownloadResult
     suspend fun uploadBackup(accessToken: String, json: String, existingFileId: String?): DriveUploadResult
     suspend fun deleteBackup(accessToken: String): DriveDeleteResult
+
+    // Optional binary sync for receipt bill photos inside the same hidden appDataFolder.
+    suspend fun listFileNames(accessToken: String): Map<String, String> = emptyMap()
+    suspend fun uploadBinaryFile(accessToken: String, fileName: String, bytes: ByteArray, mimeType: String): Boolean = false
+    suspend fun downloadBinaryFile(accessToken: String, fileId: String): ByteArray? = null
 }
 
 /** Result returned by [BackupSyncCoordinator.sync]. */
@@ -55,6 +63,13 @@ sealed interface BackupSyncResult {
     data class Error(val message: String) : BackupSyncResult
 }
 
+/** Local photo storage hook passed to [BackupSyncCoordinator] so tests stay pure JVM. */
+interface ReceiptPhotoStore {
+    fun exists(fileName: String): Boolean
+    fun readBytes(fileName: String): ByteArray?
+    fun writeBytes(fileName: String, bytes: ByteArray)
+}
+
 /**
  * Pure REST v3 Google Drive client restricted strictly to `appDataFolder`.
  * Zero extra SDK bloat; uses built-in `HttpURLConnection`.
@@ -63,19 +78,21 @@ class HttpGoogleDriveClient : DriveRemoteClient {
 
     override suspend fun downloadBackup(accessToken: String): DriveDownloadResult = withContext(Dispatchers.IO) {
         try {
-            val fileIds = when (val lookup = findAllBackupFileIds(accessToken)) {
-                is LookupResult.Found -> lookup.fileIds
+            val files = when (val lookup = listAppDataFiles(accessToken)) {
+                is LookupResult.Found -> lookup.files
                 LookupResult.Unauthorized -> return@withContext DriveDownloadResult.Unauthorized
                 is LookupResult.Error -> return@withContext DriveDownloadResult.OfflineOrError(lookup.message)
             }
-            val fileId = fileIds.firstOrNull() ?: return@withContext DriveDownloadResult.NotFound
+            // Match ONLY expense_backup.json so receipt_*.jpg photos are never parsed as JSON!
+            val backupFile = files.firstOrNull { it.name == BACKUP_FILE_NAME }
+                ?: return@withContext DriveDownloadResult.NotFound
 
-            val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId?alt=media", "GET", accessToken)
+            val conn = openConnection("https://www.googleapis.com/drive/v3/files/${backupFile.id}?alt=media", "GET", accessToken)
             try {
                 when (val code = conn.responseCode) {
                     in 200..299 -> {
                         val content = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        DriveDownloadResult.Found(fileId = fileId, content = content)
+                        DriveDownloadResult.Found(fileId = backupFile.id, content = content)
                     }
                     401 -> DriveDownloadResult.Unauthorized
                     404 -> DriveDownloadResult.NotFound
@@ -105,8 +122,7 @@ class HttpGoogleDriveClient : DriveRemoteClient {
                 }
                 try {
                     conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                    val code = conn.responseCode
-                    return@withContext when (code) {
+                    return@withContext when (val code = conn.responseCode) {
                         in 200..299 -> DriveUploadResult.Success(existingFileId)
                         401 -> DriveUploadResult.Unauthorized
                         else -> DriveUploadResult.OfflineOrError("Drive upload failed (HTTP $code).")
@@ -116,37 +132,12 @@ class HttpGoogleDriveClient : DriveRemoteClient {
                 }
             }
 
-            val boundary = "expense_tracker_boundary_${System.currentTimeMillis()}"
-            val metadata = """{"name":"$BACKUP_FILE_NAME","parents":["appDataFolder"]}"""
-            val body = buildString {
-                append("--$boundary\r\n")
-                append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-                append(metadata)
-                append("\r\n--$boundary\r\n")
-                append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-                append(json)
-                append("\r\n--$boundary--\r\n")
-            }
-
-            val url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
-            val conn = openConnection(url, "POST", accessToken).apply {
-                doOutput = true
-                setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
-            }
-            try {
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                when (val code = conn.responseCode) {
-                    in 200..299 -> {
-                        val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        val createdId = extractJsonId(response) ?: ""
-                        DriveUploadResult.Success(createdId)
-                    }
-                    401 -> DriveUploadResult.Unauthorized
-                    else -> DriveUploadResult.OfflineOrError("Drive upload failed (HTTP $code).")
-                }
-            } finally {
-                conn.disconnect()
-            }
+            uploadMultipart(
+                accessToken = accessToken,
+                fileName = BACKUP_FILE_NAME,
+                mimeType = "application/json; charset=UTF-8",
+                bytes = json.toByteArray(Charsets.UTF_8),
+            )
         } catch (_: UnknownHostException) {
             DriveUploadResult.OfflineOrError("No internet connection. Will sync later.")
         } catch (e: IOException) {
@@ -156,21 +147,20 @@ class HttpGoogleDriveClient : DriveRemoteClient {
 
     override suspend fun deleteBackup(accessToken: String): DriveDeleteResult = withContext(Dispatchers.IO) {
         try {
-            // Delete ALL files inside this app's private appDataFolder (including any duplicate
-            // expense_backup.json copies created if two phones uploaded simultaneously).
+            // Delete ALL files inside this app's private appDataFolder (backups + duplicate copies + receipt photos).
             var attempts = 0
             while (attempts < 3) {
                 attempts++
-                val fileIds = when (val lookup = findAllBackupFileIds(accessToken)) {
-                    is LookupResult.Found -> lookup.fileIds
+                val files = when (val lookup = listAppDataFiles(accessToken)) {
+                    is LookupResult.Found -> lookup.files
                     LookupResult.Unauthorized -> return@withContext DriveDeleteResult.Unauthorized
                     is LookupResult.Error -> return@withContext DriveDeleteResult.OfflineOrError(lookup.message)
                 }
-                if (fileIds.isEmpty()) {
+                if (files.isEmpty()) {
                     return@withContext DriveDeleteResult.Deleted
                 }
-                for (fileId in fileIds) {
-                    val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId", "DELETE", accessToken)
+                for (file in files) {
+                    val conn = openConnection("https://www.googleapis.com/drive/v3/files/${file.id}", "DELETE", accessToken)
                     try {
                         when (val code = conn.responseCode) {
                             in 200..299, 404 -> Unit
@@ -182,9 +172,8 @@ class HttpGoogleDriveClient : DriveRemoteClient {
                     }
                 }
             }
-            // Final verification: ensure Drive appDataFolder is actually empty.
-            when (val verify = findAllBackupFileIds(accessToken)) {
-                is LookupResult.Found -> if (verify.fileIds.isEmpty()) {
+            when (val verify = listAppDataFiles(accessToken)) {
+                is LookupResult.Found -> if (verify.files.isEmpty()) {
                     DriveDeleteResult.Deleted
                 } else {
                     DriveDeleteResult.OfflineOrError("Some backup files could not be removed from Google Drive. Please try again.")
@@ -199,8 +188,81 @@ class HttpGoogleDriveClient : DriveRemoteClient {
         }
     }
 
-    private fun findAllBackupFileIds(accessToken: String): LookupResult {
-        // List without a `q` parameter so duplicate/trashed files and URL-encoding quirks can never hide a backup.
+    override suspend fun listFileNames(accessToken: String): Map<String, String> = withContext(Dispatchers.IO) {
+        when (val lookup = listAppDataFiles(accessToken)) {
+            is LookupResult.Found -> lookup.files.associate { it.name to it.id }
+            else -> emptyMap()
+        }
+    }
+
+    override suspend fun uploadBinaryFile(
+        accessToken: String,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            uploadMultipart(accessToken, fileName, mimeType, bytes) is DriveUploadResult.Success
+        }.getOrDefault(false)
+    }
+
+    override suspend fun downloadBinaryFile(accessToken: String, fileId: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = openConnection("https://www.googleapis.com/drive/v3/files/$fileId?alt=media", "GET", accessToken)
+            try {
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.use { it.readBytes() }
+                } else {
+                    null
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun uploadMultipart(
+        accessToken: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): DriveUploadResult {
+        val boundary = "expense_tracker_boundary_${System.currentTimeMillis()}"
+        val header = buildString {
+            append("--$boundary\r\n")
+            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+            append("""{"name":"$fileName","parents":["appDataFolder"]}""")
+            append("\r\n--$boundary\r\n")
+            append("Content-Type: $mimeType\r\n\r\n")
+        }.toByteArray(Charsets.UTF_8)
+        val footer = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+
+        val url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
+        val conn = openConnection(url, "POST", accessToken).apply {
+            doOutput = true
+            setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
+        }
+        return try {
+            conn.outputStream.use { out ->
+                out.write(header)
+                out.write(bytes)
+                out.write(footer)
+            }
+            when (val code = conn.responseCode) {
+                in 200..299 -> {
+                    val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val createdId = extractAllJsonIds(response).firstOrNull() ?: ""
+                    DriveUploadResult.Success(createdId)
+                }
+                401 -> DriveUploadResult.Unauthorized
+                else -> DriveUploadResult.OfflineOrError("Drive upload failed (HTTP $code).")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun listAppDataFiles(accessToken: String): LookupResult {
         val url = "https://www.googleapis.com/drive/v3/files" +
             "?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)"
         val conn = openConnection(url, "GET", accessToken)
@@ -208,7 +270,7 @@ class HttpGoogleDriveClient : DriveRemoteClient {
             when (val code = conn.responseCode) {
                 in 200..299 -> {
                     val response = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    LookupResult.Found(extractAllJsonIds(response))
+                    LookupResult.Found(extractAppDataFiles(response))
                 }
                 401 -> LookupResult.Unauthorized
                 else -> LookupResult.Error("Drive lookup failed (HTTP $code).")
@@ -222,20 +284,32 @@ class HttpGoogleDriveClient : DriveRemoteClient {
         (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
-            readTimeout = 20_000
+            readTimeout = 25_000
             setRequestProperty("Authorization", "Bearer $accessToken")
         }
 
-    private fun extractJsonId(json: String): String? = extractAllJsonIds(json).firstOrNull()
-
     private sealed interface LookupResult {
-        data class Found(val fileIds: List<String>) : LookupResult
+        data class Found(val files: List<DriveAppDataFile>) : LookupResult
         data object Unauthorized : LookupResult
         data class Error(val message: String) : LookupResult
     }
 
     internal companion object {
+        private val FILE_OBJ_REGEX = Regex("\\{[^{}]*\"id\"\\s*:\\s*\"([^\"]+)\"[^{}]*\\}")
+        private val NAME_REGEX = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"")
         private val ID_REGEX = Regex("\"id\"\\s*:\\s*\"([^\"]+)\"")
+
+        internal fun extractAppDataFiles(json: String): List<DriveAppDataFile> {
+            val seen = mutableSetOf<String>()
+            val result = mutableListOf<DriveAppDataFile>()
+            for (match in FILE_OBJ_REGEX.findAll(json)) {
+                val id = match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() } ?: continue
+                if (!seen.add(id)) continue
+                val name = NAME_REGEX.find(match.value)?.groupValues?.getOrNull(1).orEmpty()
+                result += DriveAppDataFile(id = id, name = name)
+            }
+            return result
+        }
 
         internal fun extractAllJsonIds(json: String): List<String> =
             ID_REGEX.findAll(json)
@@ -246,15 +320,13 @@ class HttpGoogleDriveClient : DriveRemoteClient {
 }
 
 /**
- * Coordinates the exact 4-step safe sync algorithm from Section 7 (Phase 6):
- * 1. Download remote `expense_backup.json` first (never overwrite blindly with empty local data!)
- * 2. Stop safely if the remote file is damaged or from a newer `schema_version`
- * 3. Merge by `id` (newer `updated_at` wins; deleted rows are kept) and save locally
- * 4. Upload the merged result back to Drive
+ * Coordinates the exact 4-step safe sync algorithm from Section 7 (Phase 6),
+ * plus best-effort binary sync for bill photos (`bill_*.jpg`) in `appDataFolder`.
  */
 class BackupSyncCoordinator(
     private val repository: ExpenseRepository,
     private val remoteClient: DriveRemoteClient,
+    private val photoStore: ReceiptPhotoStore? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     suspend fun sync(accessToken: String): BackupSyncResult {
@@ -301,7 +373,6 @@ class BackupSyncCoordinator(
             is DriveDownloadResult.OfflineOrError -> return BackupSyncResult.Error(download.message)
         }
 
-        // Save merged data on phone before uploading.
         repository.replaceAllData(
             categories = mergedPayload.categories,
             transactions = mergedPayload.transactions,
@@ -309,8 +380,6 @@ class BackupSyncCoordinator(
 
         val hasAnyActiveTransactions = mergedPayload.transactions.any { !it.deleted }
 
-        // If nothing exists on either phone or Drive yet (brand-new install before First setup),
-        // don't upload an empty file unnecessarily.
         if (remoteFileId == null && mergedPayload.transactions.isEmpty()) {
             return BackupSyncResult.Success(
                 syncedAtMillis = now,
@@ -319,13 +388,40 @@ class BackupSyncCoordinator(
         }
 
         val encoded = BackupCodec.encode(mergedPayload)
-        return when (val upload = remoteClient.uploadBackup(accessToken, encoded, remoteFileId)) {
+        val uploadResult = when (val upload = remoteClient.uploadBackup(accessToken, encoded, remoteFileId)) {
             is DriveUploadResult.Success -> BackupSyncResult.Success(
                 syncedAtMillis = now,
                 restoredAnyActiveTransactions = hasAnyActiveTransactions,
             )
-            DriveUploadResult.Unauthorized -> BackupSyncResult.Unauthorized
-            is DriveUploadResult.OfflineOrError -> BackupSyncResult.Error(upload.message)
+            DriveUploadResult.Unauthorized -> return BackupSyncResult.Unauthorized
+            is DriveUploadResult.OfflineOrError -> return BackupSyncResult.Error(upload.message)
         }
+
+        // Best-effort sync for bill photos so ledger backup never fails due to a slow image.
+        val store = photoStore
+        if (store != null) {
+            val remoteMap = remoteClient.listFileNames(accessToken)
+            val neededPhotos = mergedPayload.transactions
+                .filter { !it.deleted && !it.receiptPhotoName.isNullOrBlank() }
+                .mapNotNull { it.receiptPhotoName }
+                .distinct()
+            for (photoName in neededPhotos) {
+                val remoteId = remoteMap[photoName]
+                val localExists = store.exists(photoName)
+                if (localExists && remoteId == null) {
+                    val bytes = store.readBytes(photoName)
+                    if (bytes != null) {
+                        remoteClient.uploadBinaryFile(accessToken, photoName, bytes, "image/jpeg")
+                    }
+                } else if (!localExists && remoteId != null) {
+                    val bytes = remoteClient.downloadBinaryFile(accessToken, remoteId)
+                    if (bytes != null) {
+                        store.writeBytes(photoName, bytes)
+                    }
+                }
+            }
+        }
+
+        return uploadResult
     }
 }

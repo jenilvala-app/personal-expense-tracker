@@ -39,6 +39,10 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
             put(Transactions.COL_CREATED_AT, entry.createdAtMillis)
             put(Transactions.COL_UPDATED_AT, entry.updatedAtMillis)
             put(Transactions.COL_DELETED, if (entry.deleted) 1 else 0)
+            if (entry.receiptPhotoName != null) put(Transactions.COL_RECEIPT_PHOTO_NAME, entry.receiptPhotoName) else putNull(Transactions.COL_RECEIPT_PHOTO_NAME)
+            if (entry.locationName != null) put(Transactions.COL_LOCATION_NAME, entry.locationName) else putNull(Transactions.COL_LOCATION_NAME)
+            if (entry.latitude != null) put(Transactions.COL_LATITUDE, entry.latitude) else putNull(Transactions.COL_LATITUDE)
+            if (entry.longitude != null) put(Transactions.COL_LONGITUDE, entry.longitude) else putNull(Transactions.COL_LONGITUDE)
         }
         dbHelper.writableDatabase.insertWithOnConflict(
             Transactions.TABLE,
@@ -188,6 +192,10 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
                     put(Transactions.COL_CREATED_AT, entry.createdAtMillis)
                     put(Transactions.COL_UPDATED_AT, entry.updatedAtMillis)
                     put(Transactions.COL_DELETED, if (entry.deleted) 1 else 0)
+                    if (entry.receiptPhotoName != null) put(Transactions.COL_RECEIPT_PHOTO_NAME, entry.receiptPhotoName) else putNull(Transactions.COL_RECEIPT_PHOTO_NAME)
+                    if (entry.locationName != null) put(Transactions.COL_LOCATION_NAME, entry.locationName) else putNull(Transactions.COL_LOCATION_NAME)
+                    if (entry.latitude != null) put(Transactions.COL_LATITUDE, entry.latitude) else putNull(Transactions.COL_LATITUDE)
+                    if (entry.longitude != null) put(Transactions.COL_LONGITUDE, entry.longitude) else putNull(Transactions.COL_LONGITUDE)
                 }
                 db.insertWithOnConflict(Transactions.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -201,6 +209,10 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
         val toAccountIdx = getColumnIndexOrThrow(Transactions.COL_TO_ACCOUNT)
         val categoryIdx = getColumnIndexOrThrow(Transactions.COL_CATEGORY_ID)
         val noteIdx = getColumnIndexOrThrow(Transactions.COL_NOTE)
+        val photoIdx = getColumnIndex(Transactions.COL_RECEIPT_PHOTO_NAME)
+        val locNameIdx = getColumnIndex(Transactions.COL_LOCATION_NAME)
+        val latIdx = getColumnIndex(Transactions.COL_LATITUDE)
+        val lngIdx = getColumnIndex(Transactions.COL_LONGITUDE)
         return ExpenseTransaction(
             id = getString(getColumnIndexOrThrow(Transactions.COL_ID)),
             type = TransactionType.fromDbValue(getString(getColumnIndexOrThrow(Transactions.COL_TYPE))),
@@ -213,6 +225,10 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
             createdAtMillis = getLong(getColumnIndexOrThrow(Transactions.COL_CREATED_AT)),
             updatedAtMillis = getLong(getColumnIndexOrThrow(Transactions.COL_UPDATED_AT)),
             deleted = getInt(getColumnIndexOrThrow(Transactions.COL_DELETED)) != 0,
+            receiptPhotoName = if (photoIdx < 0 || isNull(photoIdx)) null else getString(photoIdx),
+            locationName = if (locNameIdx < 0 || isNull(locNameIdx)) null else getString(locNameIdx),
+            latitude = if (latIdx < 0 || isNull(latIdx)) null else getDouble(latIdx),
+            longitude = if (lngIdx < 0 || isNull(lngIdx)) null else getDouble(lngIdx),
         )
     }
 }
