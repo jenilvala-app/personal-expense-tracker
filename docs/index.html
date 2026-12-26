@@ -13,12 +13,40 @@
         var d = m === "dark" || (m === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.setAttribute("data-theme", d ? "dark" : "light");
         document.documentElement.setAttribute("data-theme-mode", m);
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || sessionStorage.getItem("et_intro_seen") === "1") {
+          document.documentElement.setAttribute("data-skip-intro", "1");
+        }
       } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- Entrance Splash matched to Expense Tracker (₹) + Iris Liquid Glass -->
+  <div class="intro-splash" id="intro-splash" aria-hidden="true">
+    <div class="intro-orbs">
+      <span class="intro-chip c1">₹ UPI</span>
+      <span class="intro-chip c2">₹ Cash</span>
+      <span class="intro-chip c3">Fixed Bills</span>
+      <span class="intro-chip c4">Private</span>
+    </div>
+    <div class="intro-logo-wrap">
+      <div class="intro-ring"></div>
+      <div class="intro-logo-box">
+        <img src="./logo-512.png" alt="" width="84" height="84" />
+      </div>
+    </div>
+    <div class="intro-title">Personal Expense Tracker</div>
+    <div class="intro-sub">Track UPI &amp; Cash. Privately.</div>
+  </div>
+  <script>
+    if (document.documentElement.getAttribute("data-skip-intro") === "1") {
+      document.getElementById("intro-splash").style.display = "none";
+      document.body.classList.add("page-ready");
+    } else {
+      document.body.classList.add("intro-playing");
+    }
+  </script>
   <div class="topbar-wrap">
     <header class="topbar" aria-label="Primary">
       <a class="brand" href="./">
@@ -58,22 +86,22 @@
     <!-- Hero -->
     <section class="hero">
       <div>
-        <div class="hero-badge">
+        <div class="hero-badge hero-enter" style="--d:0ms">
           <span class="hero-badge-dot" aria-hidden="true"></span>
           Free · No ads · Android 8+
         </div>
-        <div class="hero-brand-row">
+        <div class="hero-brand-row hero-enter" style="--d:60ms">
           <img class="hero-logo" src="./logo-512.png" alt="Personal Expense Tracker icon" width="58" height="58" />
           <div>
             <div style="font-size:14px;font-weight:600;">Personal Expense Tracker</div>
             <div style="font-size:13px;color:var(--content-secondary);">Made for India · INR (₹)</div>
           </div>
         </div>
-        <h1>Track UPI &amp; Cash. Privately.</h1>
-        <p class="hero-copy">
+        <h1 class="hero-enter" style="--d:110ms">Track UPI &amp; Cash. Privately.</h1>
+        <p class="hero-copy hero-enter" style="--d:170ms">
           A fast, offline-first expense tracker designed with smooth ColorOS 17 Liquid Glass. Save bill photos with shop location, split spending by category, and track repeating bills — without reading SMS or linking your bank.
         </p>
-        <div class="cta-row">
+        <div class="cta-row hero-enter" style="--d:230ms">
           <a class="btn btn-primary" data-download-btn data-label="Download APK" href="https://github.com/jenilvala-app/personal-expense-tracker/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
@@ -82,7 +110,7 @@
           </a>
           <a class="btn btn-secondary" href="#screenshots">See screenshots</a>
         </div>
-        <div class="release-meta">
+        <div class="release-meta hero-enter" style="--d:290ms">
           <span id="release-version">Available via GitHub Releases</span>
           <span>·</span>
           <a href="https://github.com/jenilvala-app/personal-expense-tracker" target="_blank" rel="noopener">Source on GitHub</a>

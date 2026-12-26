@@ -118,8 +118,64 @@
     }
   }
 
+  function initEntranceEffects() {
+    const splash = document.getElementById("intro-splash");
+    const skipIntro = document.documentElement.getAttribute("data-skip-intro") === "1";
+
+    if (splash && !skipIntro) {
+      try { sessionStorage.setItem("et_intro_seen", "1"); } catch (_) {}
+      setTimeout(() => {
+        splash.classList.add("intro-done");
+        document.body.classList.remove("intro-playing");
+        document.body.classList.add("page-ready");
+        setTimeout(() => splash.remove(), 520);
+      }, 950);
+    } else {
+      document.body.classList.remove("intro-playing");
+      document.body.classList.add("page-ready");
+    }
+
+    // Smooth scroll-reveal for cards and phone previews.
+    const revealTargets = document.querySelectorAll(".feature-grid .card, .shots-grid .shot-item, .split-grid .card");
+    revealTargets.forEach((el, idx) => {
+      el.classList.add("reveal");
+      el.style.setProperty("--rd", `${(idx % 5) * 55}ms`);
+    });
+
+    if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-visible");
+              io.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.12, rootMargin: "0px 0px -24px 0px" },
+      );
+      revealTargets.forEach((el) => io.observe(el));
+    } else {
+      revealTargets.forEach((el) => el.classList.add("is-visible"));
+    }
+
+    // Iris-style specular pointer glow on floating top bar and primary buttons.
+    document.querySelectorAll(".topbar, .btn-primary").forEach((el) => {
+      el.addEventListener("pointermove", (e) => {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty("--gx", `${e.clientX - rect.left}px`);
+        el.style.setProperty("--gy", `${e.clientY - rect.top}px`);
+        el.style.setProperty("--glow-opacity", "1");
+      });
+      el.addEventListener("pointerleave", () => {
+        el.style.setProperty("--glow-opacity", "0");
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     applyTheme(getSavedMode(), false);
+    initEntranceEffects();
 
     mql.addEventListener("change", () => {
       if (getSavedMode() === "auto") {
