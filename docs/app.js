@@ -94,17 +94,21 @@
         : null;
       const tag = typeof data.tag_name === "string" ? data.tag_name : "";
       const downloadUrl = apkAsset?.browser_download_url || data.html_url || RELEASES_PAGE;
+      const friendlyName = tag ? `Expense_Tracker_${tag}.apk` : (apkAsset?.name || "Expense_Tracker.apk");
       const sizeMb = apkAsset?.size ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB` : null;
 
       buttons.forEach((btn) => {
         btn.setAttribute("href", downloadUrl);
+        btn.setAttribute("download", friendlyName);
         const label = btn.getAttribute("data-label");
         if (label && tag) {
           btn.querySelector(".btn-text").textContent = `${label} (${tag})`;
+        } else if (tag) {
+          btn.querySelector(".btn-text").textContent = `Download ${friendlyName}`;
         }
       });
       if (meta && tag) {
-        meta.textContent = sizeMb ? `Latest release: ${tag} · ${sizeMb} APK` : `Latest release: ${tag}`;
+        meta.textContent = sizeMb ? `${friendlyName} · ${sizeMb}` : friendlyName;
       }
       if (specVersion && tag) {
         specVersion.textContent = tag;
