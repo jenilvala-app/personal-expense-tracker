@@ -169,4 +169,49 @@ class FixedBillsTest {
         assertEquals(75, summary.categoryBreakdown[0].percent)
         assertEquals(25, summary.categoryBreakdown[1].percent)
     }
+
+    @Test
+    fun variableBillAllowsDifferentActualAmountsEachCycle() {
+        val repo = ExpenseRepository(InMemoryExpenseStorage(), clockMillis = { 500L })
+        repo.ensureDefaultCategories()
+        val openingMs = LocalDateTime.of(2026, 12, 1, 9, 0).atZone(ist).toInstant().toEpochMilli()
+        repo.addTransaction(TransactionType.OPENING, 1_000_000L, AccountType.UPI, openingMs)
+
+        // Variable electricity bill created with blank/0 amount.
+        val bill = repo.addRecurringBill(
+            name = "Electricity bill",
+            amountPaise = 0L,
+            account = AccountType.UPI,
+            categoryId = "cat_recharge_bills",
+            repeatMonths = 1,
+            nextDueEpochDay = LocalDate.of(2026, 12, 5).toEpochDay(),
+        )
+        assertEquals(0L, bill.amountPaise)
+
+        // Month 1: actual bill is ₹2,120.
+        val month1Ms = LocalDateTime.of(2026, 12, 5, 10, 0).atZone(ist).toInstant().toEpochMilli()
+        val (tx1, after1) = repo.markRecurringBillPaid(
+            id = bill.id,
+            paidAtMillis = month1Ms,
+            actualAmountPaise = 212_000L,
+            updateUsualAmount = true,
+        )
+        assertEquals(212_000L, tx1.amountPaise)
+        assertEquals(212_000L, after1.amountPaise) // remembered as last bill
+        assertEquals(LocalDate.of(2027, 1, 5).toEpochDay(), after1.nextDueEpochDay)
+
+        // Month 2: different unit usage -> actual bill is ₹1,845.
+        val month2Ms = LocalDateTime.of(2027, 1, 5, 10, 0).atZone(ist).toInstant().toEpochMilli()
+        val (tx2, after2) = repo.markRecurringBillPaid(
+            id = bill.id,
+            paidAtMillis = month2Ms,
+            actualAmountPaise = 184_500L,
+            updateUsualAmount = true,
+        )
+        assertEquals(184_500L, tx2.amountPaise)
+        assertEquals(184_500L, after2.amountPaise)
+        assertEquals(LocalDate.of(2027, 2, 5).toEpochDay(), after2.nextDueEpochDay)
+        assertEquals(396_500L, repo.calculateBalances().totalSpentPaise)
+        assertEquals(603_500L, repo.calculateBalances().upiBalancePaise)
+    }
 }

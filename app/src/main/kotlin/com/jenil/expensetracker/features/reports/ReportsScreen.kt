@@ -450,8 +450,10 @@ fun ReportsScreen(
                             IrisText(
                                 if (fixedSummary.totalActiveBills == 0) {
                                     "Set up fixed bills"
+                                } else if (fixedSummary.monthlyEquivalentPaise == 0L) {
+                                    "Variable bills active"
                                 } else {
-                                    "${MoneyRules.formatInr(fixedSummary.monthlyEquivalentPaise)} / mo"
+                                    "~${MoneyRules.formatInr(fixedSummary.monthlyEquivalentPaise)} / mo"
                                 },
                                 style = IrisTheme.typography.headline.copy(fontFeatureSettings = "tnum"),
                                 maxLines = 1,

@@ -332,9 +332,13 @@ class ExpenseController(
     ): String? {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return "Enter a bill name (for example: Electricity bill)."
-        val amountPaise = MoneyRules.parseRupeesToPaise(amountRaw)
-            ?: return "Enter a valid amount (up to 2 decimal places)."
-        if (amountPaise <= 0L) return "Amount must be more than ₹0.00."
+        val amountPaise = if (amountRaw.trim().isEmpty()) {
+            0L
+        } else {
+            MoneyRules.parseRupeesToPaise(amountRaw)
+                ?: return "Enter a valid amount (up to 2 decimal places) or leave blank if variable."
+        }
+        if (amountPaise < 0L) return "Amount cannot be negative."
         val resolvedCategoryId = categoryId?.takeIf { it.isNotBlank() }
             ?: return "Choose a category for this bill."
         if (repeatMonths < 1) return "Repeat interval must be at least 1 month."
@@ -375,16 +379,29 @@ class ExpenseController(
     fun markRecurringBillPaid(
         id: String,
         paidAtMillis: Long = nowMillisProvider(),
+        actualAmountRaw: String? = null,
+        accountOverride: AccountType? = null,
+        updateUsualAmount: Boolean = false,
         allowNegative: Boolean = false,
     ): SaveEntryResult {
         val bill = repository.getRecurringBillById(id)
             ?: return SaveEntryResult.Error("Fixed bill not found.")
+        val resolvedAmountPaise = if (actualAmountRaw != null) {
+            MoneyRules.parseRupeesToPaise(actualAmountRaw)
+                ?: return SaveEntryResult.Error("Enter a valid amount (up to 2 decimal places).")
+        } else {
+            bill.amountPaise
+        }
+        if (resolvedAmountPaise <= 0L) {
+            return SaveEntryResult.Error("Enter the actual amount paid (more than ₹0.00).")
+        }
+        val resolvedAccount = accountOverride ?: bill.account
         val allActive = repository.listTransactions(includeDeleted = false)
         val candidate = ExpenseTransaction(
             id = UUID.randomUUID().toString(),
             type = TransactionType.DEBIT,
-            amountPaise = bill.amountPaise,
-            account = bill.account,
+            amountPaise = resolvedAmountPaise,
+            account = resolvedAccount,
             categoryId = bill.categoryId,
             note = bill.note ?: bill.name,
             dateTimeMillis = paidAtMillis,
@@ -392,13 +409,19 @@ class ExpenseController(
             updatedAtMillis = paidAtMillis,
         )
         if (!allowNegative && MoneyRules.wouldMakeAccountNegative(allActive, candidate)) {
-            val nextBalance = MoneyRules.calculateAccountBalancePaise(allActive + candidate, bill.account)
+            val nextBalance = MoneyRules.calculateAccountBalancePaise(allActive + candidate, resolvedAccount)
             return SaveEntryResult.ConfirmNegative(
-                account = bill.account,
+                account = resolvedAccount,
                 resultingBalancePaise = nextBalance,
             )
         }
-        val (savedTx, _) = repository.markRecurringBillPaid(id, paidAtMillis)
+        val (savedTx, _) = repository.markRecurringBillPaid(
+            id = id,
+            paidAtMillis = paidAtMillis,
+            actualAmountPaise = resolvedAmountPaise,
+            accountOverride = resolvedAccount,
+            updateUsualAmount = updateUsualAmount,
+        )
         markLocalChange()
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
         return SaveEntryResult.Saved(savedTx)

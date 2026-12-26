@@ -66,6 +66,7 @@ import dev.irisui.core.IrisTheme
 import dev.irisui.effects.IrisHaptic
 import dev.irisui.effects.irisClickable
 import dev.irisui.inputs.IrisTextField
+import dev.irisui.inputs.IrisUnderlineTextField
 import dev.irisui.navigation.IrisBackButton
 import dev.irisui.navigation.IrisChip
 import dev.irisui.navigation.IrisLargeTitleScaffold
@@ -78,9 +79,26 @@ import java.util.Locale
 
 private val billDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
+private fun formatEditablePaise(paise: Long): String {
+    if (paise <= 0L) return ""
+    val r = paise / 100L
+    val p = paise % 100L
+    return if (p == 0L) r.toString() else "$r.${p.toString().padStart(2, '0')}"
+}
+
+/** Pending payment state for the frosted-glass "Enter actual bill amount" dialog. */
+private data class PendingBillPayment(
+    val bill: RecurringBill,
+    val amountRaw: String,
+    val account: AccountType,
+    val updateUsualAmount: Boolean,
+    val error: String? = null,
+)
+
 /**
- * Manages recurring / fixed bills (e.g., Electricity bill every 2 months, Rent/Grocery every month).
- * Paying a bill records a real ledger DEBIT entry and advances the next due date automatically.
+ * Manages recurring / fixed bills (e.g., Electricity bill every 2 months with a different amount
+ * each time, or Rent/Wi-Fi every month). Paying prompts for the actual bill amount, logs a real
+ * Spend entry, and advances the next due date automatically.
  */
 @Composable
 fun FixedBillsScreen(
@@ -89,7 +107,13 @@ fun FixedBillsScreen(
     onBack: () -> Unit,
     onAddBill: () -> Unit,
     onEditBill: (String) -> Unit,
-    onMarkPaid: (id: String, allowNegative: Boolean) -> SaveEntryResult,
+    onMarkPaid: (
+        id: String,
+        actualAmountRaw: String,
+        accountOverride: AccountType,
+        updateUsualAmount: Boolean,
+        allowNegative: Boolean,
+    ) -> SaveEntryResult,
 ) {
     val colors = IrisTheme.colors
     val listState = rememberLazyListState()
@@ -102,27 +126,46 @@ fun FixedBillsScreen(
     val dueBills = remember(bills, today) {
         bills.filter { RecurringBillRules.isDueOrOverdue(it, today) }
     }
-    var negativeWarning by remember { mutableStateOf<Pair<RecurringBill, SaveEntryResult.ConfirmNegative>?>(null) }
+    var payDialog by remember { mutableStateOf<PendingBillPayment?>(null) }
+    var negativeWarning by remember { mutableStateOf<Pair<PendingBillPayment, SaveEntryResult.ConfirmNegative>?>(null) }
     var paidFeedback by remember { mutableStateOf<String?>(null) }
 
-    fun handleMarkPaid(bill: RecurringBill, allowNegative: Boolean = false) {
-        when (val result = onMarkPaid(bill.id, allowNegative)) {
+    fun openPayDialog(bill: RecurringBill) {
+        payDialog = PendingBillPayment(
+            bill = bill,
+            amountRaw = formatEditablePaise(bill.amountPaise),
+            account = bill.account,
+            updateUsualAmount = true,
+        )
+    }
+
+    fun submitPayment(payment: PendingBillPayment, allowNegative: Boolean = false) {
+        val result = onMarkPaid(
+            payment.bill.id,
+            payment.amountRaw,
+            payment.account,
+            payment.updateUsualAmount,
+            allowNegative,
+        )
+        when (result) {
             is SaveEntryResult.Saved -> {
+                payDialog = null
                 negativeWarning = null
-                paidFeedback = "Marked \"${bill.name}\" paid (${MoneyRules.formatInr(bill.amountPaise)}). Next due updated."
+                paidFeedback = "Marked \"${payment.bill.name}\" paid (${MoneyRules.formatInr(result.entry.amountPaise)}). Next due updated."
             }
             is SaveEntryResult.ConfirmNegative -> {
-                negativeWarning = bill to result
+                payDialog = null
+                negativeWarning = payment to result
             }
             is SaveEntryResult.Error -> {
-                paidFeedback = result.message
+                payDialog = payment.copy(error = result.message)
             }
         }
     }
 
     IrisLargeTitleScaffold(
         title = "Fixed bills",
-        subtitle = "Monthly or multi-month repeating bills",
+        subtitle = "Same schedule, fixed or changing amount",
         scrollOffset = listState.titleScrollOffset(),
         navigationIcon = { IrisBackButton(onClick = onBack) },
         actions = {
@@ -144,13 +187,17 @@ fun FixedBillsScreen(
             item {
                 IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     IrisText(
-                        "Monthly equivalent",
+                        "Estimated / last monthly total",
                         style = IrisTheme.typography.bodySmall,
                         color = colors.contentSecondary,
                     )
                     Spacer(Modifier.height(4.dp))
                     IrisText(
-                        "${MoneyRules.formatInr(summary.monthlyEquivalentPaise)} / mo",
+                        if (summary.monthlyEquivalentPaise == 0L && summary.totalActiveBills > 0) {
+                            "Variable"
+                        } else {
+                            "~${MoneyRules.formatInr(summary.monthlyEquivalentPaise)} / mo"
+                        },
                         style = IrisTheme.typography.numeric.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum",
@@ -190,7 +237,7 @@ fun FixedBillsScreen(
                         IrisText("No fixed bills yet", style = IrisTheme.typography.headline)
                         Spacer(Modifier.height(4.dp))
                         IrisText(
-                            "Add repeating bills like Electricity (every 2 months), Grocery, Wi-Fi, or Rent to track their monthly share in Reports.",
+                            "Add repeating bills like Electricity (changes every 2 months), Grocery, Wi-Fi, or Rent. Each time you mark paid, you enter the exact bill amount.",
                             style = IrisTheme.typography.bodySmall,
                             color = colors.contentSecondary,
                         )
@@ -212,7 +259,7 @@ fun FixedBillsScreen(
                                         today = today,
                                         showMarkPaid = true,
                                         onClick = { onEditBill(bill.id) },
-                                        onMarkPaid = { handleMarkPaid(bill) },
+                                        onMarkPaid = { openPayDialog(bill) },
                                     )
                                 }
                             }
@@ -234,7 +281,7 @@ fun FixedBillsScreen(
                                     today = today,
                                     showMarkPaid = false,
                                     onClick = { onEditBill(bill.id) },
-                                    onMarkPaid = { handleMarkPaid(bill) },
+                                    onMarkPaid = { openPayDialog(bill) },
                                 )
                             }
                         }
@@ -244,7 +291,7 @@ fun FixedBillsScreen(
 
             item {
                 IrisText(
-                    "Multi-month bills are divided evenly across months in Reports (for example, ₹2,400 every 2 months = ₹1,200/mo). Paying adds a normal Spend entry and moves the due date forward.",
+                    "If a bill changes every cycle (like Electricity based on units), leave Amount blank or enter your last bill. Tapping Mark paid always asks for this cycle's exact amount before recording the Spend entry.",
                     style = IrisTheme.typography.caption,
                     color = colors.contentSecondary,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
@@ -253,18 +300,90 @@ fun FixedBillsScreen(
         }
     }
 
+    PayBillDialog(
+        payment = payDialog,
+        onChange = { payDialog = it },
+        onDismiss = { payDialog = null },
+        onConfirm = { submitPayment(it, allowNegative = false) },
+    )
+
     val warning = negativeWarning
     IrisDialog(
         visible = warning != null,
         onDismissRequest = { negativeWarning = null },
         title = "Balance will go below zero",
-        message = warning?.let { (bill, res) ->
-            "Marking \"${bill.name}\" paid will bring your ${TransactionVisuals.accountLabel(res.account)} balance to ${MoneyRules.formatInr(res.resultingBalancePaise)}. Mark paid anyway?"
+        message = warning?.let { (payment, res) ->
+            "Paying \"${payment.bill.name}\" will bring your ${TransactionVisuals.accountLabel(res.account)} balance to ${MoneyRules.formatInr(res.resultingBalancePaise)}. Record anyway?"
         },
-        confirmText = "Mark paid",
+        confirmText = "Record anyway",
         dismissText = "Cancel",
         onConfirm = {
-            warning?.let { (bill, _) -> handleMarkPaid(bill, allowNegative = true) }
+            warning?.let { (payment, _) -> submitPayment(payment, allowNegative = true) }
+        },
+    )
+}
+
+@Composable
+private fun PayBillDialog(
+    payment: PendingBillPayment?,
+    onChange: (PendingBillPayment) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (PendingBillPayment) -> Unit,
+) {
+    val colors = IrisTheme.colors
+    val focus = remember { FocusRequester() }
+    IrisDialog(
+        visible = payment != null,
+        onDismissRequest = onDismiss,
+        title = payment?.let { "Pay ${it.bill.name}" } ?: "Pay bill",
+        message = payment?.error ?: "Enter the exact amount for this cycle (for example: 2120).",
+        confirmText = "Mark paid",
+        dismissText = "Cancel",
+        confirmEnabled = payment != null && (MoneyRules.parseRupeesToPaise(payment.amountRaw) ?: 0L) > 0L,
+        onConfirm = { payment?.let(onConfirm) },
+        content = {
+            if (payment != null) {
+                LaunchedEffect(payment.bill.id) {
+                    runCatching { focus.requestFocus() }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    IrisUnderlineTextField(
+                        value = payment.amountRaw,
+                        onValueChange = {
+                            onChange(payment.copy(amountRaw = sanitizeMoneyInput(it), error = null))
+                        },
+                        placeholder = "₹ Amount paid",
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                        ),
+                        focusRequester = focus,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AccountType.entries.forEach { option ->
+                            IrisChip(
+                                text = TransactionVisuals.accountLabel(option),
+                                selected = payment.account == option,
+                                onClick = { onChange(payment.copy(account = option)) },
+                            )
+                        }
+                    }
+                    IrisChip(
+                        text = if (payment.updateUsualAmount) "Save as usual/last amount ✓" else "Keep old estimate",
+                        selected = payment.updateUsualAmount,
+                        onClick = { onChange(payment.copy(updateUsualAmount = !payment.updateUsualAmount)) },
+                    )
+                    IrisText(
+                        "Need to attach a bill photo? Tap this entry in History after saving.",
+                        style = IrisTheme.typography.caption,
+                        color = colors.contentSecondary,
+                    )
+                }
+            }
         },
     )
 }
@@ -288,8 +407,8 @@ private fun RecurringBillRow(
         append(categoryName)
         append(" · ")
         append(dueLabel)
-        if (bill.repeatMonths > 1) {
-            append(" (${MoneyRules.formatInr(monthlyEq)}/mo)")
+        if (bill.amountPaise > 0L && bill.repeatMonths > 1) {
+            append(" (~${MoneyRules.formatInr(monthlyEq)}/mo)")
         }
     }
 
@@ -321,12 +440,16 @@ private fun RecurringBillRow(
                 }
             } else {
                 IrisText(
-                    MoneyRules.formatInr(bill.amountPaise),
+                    if (bill.amountPaise > 0L) MoneyRules.formatInr(bill.amountPaise) else "Variable",
                     style = IrisTheme.typography.label.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = if (isDue) colors.destructive else colors.content,
+                    color = when {
+                        isDue -> colors.destructive
+                        bill.amountPaise == 0L -> colors.contentSecondary
+                        else -> colors.content
+                    },
                 )
             }
         },
@@ -335,7 +458,7 @@ private fun RecurringBillRow(
     )
 }
 
-/** Form screen to add or edit a recurring fixed bill. */
+/** Form screen to add or edit a recurring fixed bill (fixed or variable amount per cycle). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddEditFixedBillScreen(
@@ -354,7 +477,13 @@ fun AddEditFixedBillScreen(
         note: String,
     ) -> String?,
     onDelete: (String) -> Unit,
-    onMarkPaidNow: ((String) -> Unit)? = null,
+    onMarkPaid: (
+        id: String,
+        actualAmountRaw: String,
+        accountOverride: AccountType,
+        updateUsualAmount: Boolean,
+        allowNegative: Boolean,
+    ) -> SaveEntryResult,
 ) {
     val colors = IrisTheme.colors
     val context = LocalContext.current
@@ -366,13 +495,7 @@ fun AddEditFixedBillScreen(
 
     var name by remember(existingBill?.id) { mutableStateOf(existingBill?.name.orEmpty()) }
     var amountRaw by remember(existingBill?.id) {
-        mutableStateOf(
-            existingBill?.let {
-                val r = it.amountPaise / 100L
-                val p = it.amountPaise % 100L
-                if (p == 0L) r.toString() else "$r.${p.toString().padStart(2, '0')}"
-            } ?: "",
-        )
+        mutableStateOf(existingBill?.let { formatEditablePaise(it.amountPaise) } ?: "")
     }
     var account by remember(existingBill?.id) {
         mutableStateOf(existingBill?.account ?: defaultAccount)
@@ -393,6 +516,8 @@ fun AddEditFixedBillScreen(
     var note by remember(existingBill?.id) { mutableStateOf(existingBill?.note.orEmpty()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var payDialog by remember { mutableStateOf<PendingBillPayment?>(null) }
+    var negativeWarning by remember { mutableStateOf<Pair<PendingBillPayment, SaveEntryResult.ConfirmNegative>?>(null) }
 
     LaunchedEffect(existingBill?.id) {
         if (!isEditing) runCatching { nameFocus.requestFocus() }
@@ -428,6 +553,30 @@ fun AddEditFixedBillScreen(
             onBack()
         } else {
             errorMessage = err
+        }
+    }
+
+    fun submitPayment(payment: PendingBillPayment, allowNegative: Boolean = false) {
+        val result = onMarkPaid(
+            payment.bill.id,
+            payment.amountRaw,
+            payment.account,
+            payment.updateUsualAmount,
+            allowNegative,
+        )
+        when (result) {
+            is SaveEntryResult.Saved -> {
+                payDialog = null
+                negativeWarning = null
+                onBack()
+            }
+            is SaveEntryResult.ConfirmNegative -> {
+                payDialog = null
+                negativeWarning = payment to result
+            }
+            is SaveEntryResult.Error -> {
+                payDialog = payment.copy(error = result.message)
+            }
         }
     }
 
@@ -471,7 +620,7 @@ fun AddEditFixedBillScreen(
                             )
                             Spacer(Modifier.height(14.dp))
                             IrisText(
-                                "Amount",
+                                "Usual / last amount (optional)",
                                 style = IrisTheme.typography.sectionHeader,
                                 color = colors.contentSecondary,
                             )
@@ -509,10 +658,9 @@ fun AddEditFixedBillScreen(
                                         Box {
                                             if (amountRaw.isEmpty()) {
                                                 IrisText(
-                                                    "0.00",
+                                                    "Varies",
                                                     style = IrisTheme.typography.numeric.copy(
                                                         fontWeight = FontWeight.SemiBold,
-                                                        fontFeatureSettings = "tnum",
                                                     ),
                                                     color = colors.contentTertiary,
                                                 )
@@ -522,6 +670,12 @@ fun AddEditFixedBillScreen(
                                     },
                                 )
                             }
+                            Spacer(Modifier.height(6.dp))
+                            IrisText(
+                                "Leave blank if the amount changes every cycle (like Electricity). You can enter the exact amount when marking paid.",
+                                style = IrisTheme.typography.caption,
+                                color = colors.contentSecondary,
+                            )
                             if (errorMessage != null) {
                                 Spacer(Modifier.height(8.dp))
                                 IrisText(
@@ -558,7 +712,7 @@ fun AddEditFixedBillScreen(
                                 val monthlyEq = (parsed + repeatMonths / 2L) / repeatMonths.toLong()
                                 Spacer(Modifier.height(8.dp))
                                 IrisText(
-                                    "${RecurringBillRules.frequencyLabel(repeatMonths)} · counts as ${MoneyRules.formatInr(monthlyEq)}/mo in Reports",
+                                    "${RecurringBillRules.frequencyLabel(repeatMonths)} · est. ${MoneyRules.formatInr(monthlyEq)}/mo in Reports",
                                     style = IrisTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
                                     color = colors.contentSecondary,
                                 )
@@ -642,14 +796,19 @@ fun AddEditFixedBillScreen(
                         }
                     }
 
-                    if (isEditing && onMarkPaidNow != null) {
+                    if (existingBill != null) {
                         item {
                             Box(Modifier.padding(horizontal = 16.dp)) {
                                 IrisSecondaryButton(
                                     text = "Mark paid now",
                                     onClick = {
-                                        onMarkPaidNow(existingBill.id)
-                                        onBack()
+                                        focusManager.clearFocus()
+                                        payDialog = PendingBillPayment(
+                                            bill = existingBill,
+                                            amountRaw = amountRaw,
+                                            account = account,
+                                            updateUsualAmount = true,
+                                        )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -685,6 +844,28 @@ fun AddEditFixedBillScreen(
                 }
             }
         }
+
+        PayBillDialog(
+            payment = payDialog,
+            onChange = { payDialog = it },
+            onDismiss = { payDialog = null },
+            onConfirm = { submitPayment(it, allowNegative = false) },
+        )
+
+        val warning = negativeWarning
+        IrisDialog(
+            visible = warning != null,
+            onDismissRequest = { negativeWarning = null },
+            title = "Balance will go below zero",
+            message = warning?.let { (payment, res) ->
+                "Paying \"${payment.bill.name}\" will bring your ${TransactionVisuals.accountLabel(res.account)} balance to ${MoneyRules.formatInr(res.resultingBalancePaise)}. Record anyway?"
+            },
+            confirmText = "Record anyway",
+            dismissText = "Cancel",
+            onConfirm = {
+                warning?.let { (payment, _) -> submitPayment(payment, allowNegative = true) }
+            },
+        )
 
         IrisDialog(
             visible = showDeleteConfirm,

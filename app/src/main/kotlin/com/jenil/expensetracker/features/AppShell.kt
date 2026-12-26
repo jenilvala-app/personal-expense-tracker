@@ -666,8 +666,14 @@ fun AppShell() {
                         onBack = { mainStack.pop() },
                         onAddBill = { mainStack.push(AppRoute.AddEditFixedBill()) },
                         onEditBill = { id -> mainStack.push(AppRoute.AddEditFixedBill(billId = id)) },
-                        onMarkPaid = { id, allowNegative ->
-                            val res = controller.markRecurringBillPaid(id, allowNegative = allowNegative)
+                        onMarkPaid = { id, actualAmountRaw, accountOverride, updateUsual, allowNegative ->
+                            val res = controller.markRecurringBillPaid(
+                                id = id,
+                                actualAmountRaw = actualAmountRaw,
+                                accountOverride = accountOverride,
+                                updateUsualAmount = updateUsual,
+                                allowNegative = allowNegative,
+                            )
                             if (res is SaveEntryResult.Saved) syncState()
                             res
                         },
@@ -698,9 +704,16 @@ fun AppShell() {
                                 controller.deleteRecurringBill(id)
                                 syncState()
                             },
-                            onMarkPaidNow = { id ->
-                                val res = controller.markRecurringBillPaid(id, allowNegative = true)
+                            onMarkPaid = { id, actualAmountRaw, accountOverride, updateUsual, allowNegative ->
+                                val res = controller.markRecurringBillPaid(
+                                    id = id,
+                                    actualAmountRaw = actualAmountRaw,
+                                    accountOverride = accountOverride,
+                                    updateUsualAmount = updateUsual,
+                                    allowNegative = allowNegative,
+                                )
                                 if (res is SaveEntryResult.Saved) syncState()
+                                res
                             },
                         )
                     }

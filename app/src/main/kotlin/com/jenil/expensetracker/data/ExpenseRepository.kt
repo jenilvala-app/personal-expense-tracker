@@ -208,7 +208,7 @@ class ExpenseRepository(
     ): RecurringBill {
         val trimmed = name.trim()
         require(trimmed.isNotEmpty()) { "Bill name cannot be empty." }
-        require(amountPaise > 0L) { "Bill amount must be greater than zero." }
+        require(amountPaise >= 0L) { "Bill amount cannot be negative." }
         require(repeatMonths >= 1) { "Repeat interval must be at least 1 month." }
         val bill = RecurringBill(
             id = id,
@@ -240,7 +240,7 @@ class ExpenseRepository(
             ?: throw NoSuchElementException("Recurring bill not found: $id")
         val trimmed = name.trim()
         require(trimmed.isNotEmpty()) { "Bill name cannot be empty." }
-        require(amountPaise > 0L) { "Bill amount must be greater than zero." }
+        require(amountPaise >= 0L) { "Bill amount cannot be negative." }
         require(repeatMonths >= 1) { "Repeat interval must be at least 1 month." }
         val updated = existing.copy(
             name = trimmed,
@@ -264,19 +264,33 @@ class ExpenseRepository(
         return tombstone
     }
 
-    /** Records a real DEBIT entry for the bill and advances its next due date by `repeatMonths`. */
-    fun markRecurringBillPaid(id: String, paidAtMillis: Long = clockMillis()): Pair<ExpenseTransaction, RecurringBill> {
+    /**
+     * Records a real DEBIT entry for the bill using [actualAmountPaise] (supporting variable bills
+     * like electricity that change every cycle) and advances its next due date by `repeatMonths`.
+     */
+    fun markRecurringBillPaid(
+        id: String,
+        paidAtMillis: Long = clockMillis(),
+        actualAmountPaise: Long? = null,
+        accountOverride: AccountType? = null,
+        updateUsualAmount: Boolean = false,
+    ): Pair<ExpenseTransaction, RecurringBill> {
         val bill = storage.findRecurringBillById(id)
             ?: throw NoSuchElementException("Recurring bill not found: $id")
+        val resolvedAmount = actualAmountPaise ?: bill.amountPaise
+        require(resolvedAmount > 0L) { "Enter the actual amount paid (more than ₹0.00)." }
+        val resolvedAccount = accountOverride ?: bill.account
         val tx = addTransaction(
             type = TransactionType.DEBIT,
-            amountPaise = bill.amountPaise,
-            account = bill.account,
+            amountPaise = resolvedAmount,
+            account = resolvedAccount,
             dateTimeMillis = paidAtMillis,
             categoryId = bill.categoryId,
             note = bill.note ?: bill.name,
         )
         val advanced = bill.copy(
+            amountPaise = if (updateUsualAmount) resolvedAmount else bill.amountPaise,
+            account = if (updateUsualAmount) resolvedAccount else bill.account,
             nextDueEpochDay = RecurringBillRules.nextDueAfterPaying(bill.nextDueEpochDay, bill.repeatMonths),
             updatedAtMillis = clockMillis(),
         )
