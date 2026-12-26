@@ -3,68 +3,298 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Personal Expense Tracker</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 680px;
-      margin: 0 auto;
-      padding: 48px 20px;
-      line-height: 1.6;
-      background: #f0f1f2;
-      color: #111;
-    }
-    .card {
-      background: #fff;
-      border-radius: 20px;
-      padding: 28px;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-    }
-    h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
-    p { margin: 0 0 16px; color: #444; }
-    ul { padding-left: 20px; color: #333; }
-    a.button {
-      display: inline-block;
-      margin-top: 8px;
-      margin-right: 12px;
-      padding: 12px 20px;
-      border-radius: 999px;
-      background: #111;
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 15px;
-    }
-    a.secondary {
-      background: #e8e8ec;
-      color: #111;
-    }
-    footer { margin-top: 24px; font-size: 13px; color: #666; }
-    @media (prefers-color-scheme: dark) {
-      body { background: #000; color: #eee; }
-      .card { background: #1a1a1c; }
-      p, ul { color: #bbb; }
-      a.button { background: #fff; color: #000; }
-      a.secondary { background: #303030; color: #fff; }
-      footer { color: #888; }
-    }
-  </style>
+  <title>Personal Expense Tracker — Download for Android</title>
+  <meta name="description" content="A simple, private, offline-first Android app for India to track UPI and Cash spending, bill photos with GPS location, and fixed recurring bills." />
+  <link rel="icon" type="image/png" href="./logo-120.png" />
+  <script>
+    (function () {
+      try {
+        var m = localStorage.getItem("et_theme_mode") || "auto";
+        var d = m === "dark" || (m === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", d ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme-mode", m);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="card">
-    <h1>Personal Expense Tracker</h1>
-    <p>A simple, offline-first Android app made for India to record UPI and Cash spending manually.</p>
-    <ul>
-      <li>Fast manual entry — no SMS reading, no notification access, no bank/UPI linking</li>
-      <li>Live UPI, Cash, and total balances calculated strictly from integer paise</li>
-      <li>Day, Week, Month, Year, and Custom reports with spending trends</li>
-      <li>Guest mode (local-only) or optional Google Drive backup inside your hidden App Data folder</li>
-      <li>Daily reminder, CSV export, custom categories, and optional fingerprint/PIN lock</li>
-    </ul>
-    <a class="button" href="https://github.com/jenilvala-app/personal-expense-tracker/releases">Download APK</a>
-    <a class="button secondary" href="./privacy.html">Privacy Policy</a>
+  <div class="topbar-wrap">
+    <header class="topbar" aria-label="Primary">
+      <a class="brand" href="./">
+        <img src="./logo-120.png" alt="Personal Expense Tracker logo" width="30" height="30" />
+        <span>Expense Tracker</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#screenshots">Screenshots</a>
+        <a class="nav-link" href="#install">Install</a>
+        <a class="nav-link" href="./privacy.html">Privacy</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="Theme mode">
+        <button class="theme-btn" type="button" data-theme-set="auto" aria-pressed="true" title="Follow system theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>
+          </svg>
+          <span>Auto</span>
+        </button>
+        <button class="theme-btn" type="button" data-theme-set="light" aria-pressed="false" title="Light mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <span>Light</span>
+        </button>
+        <button class="theme-btn" type="button" data-theme-set="dark" aria-pressed="false" title="Dark mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span>Dark</span>
+        </button>
+      </div>
+    </header>
   </div>
-  <footer>Package ID: <code>com.jenil.expensetracker</code></footer>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div>
+        <div class="hero-badge">
+          <span class="hero-badge-dot" aria-hidden="true"></span>
+          Free · No ads · Android 8+
+        </div>
+        <div class="hero-brand-row">
+          <img class="hero-logo" src="./logo-512.png" alt="Personal Expense Tracker icon" width="58" height="58" />
+          <div>
+            <div style="font-size:14px;font-weight:600;">Personal Expense Tracker</div>
+            <div style="font-size:13px;color:var(--content-secondary);">Made for India · INR (₹)</div>
+          </div>
+        </div>
+        <h1>Track UPI &amp; Cash. Privately.</h1>
+        <p class="hero-copy">
+          A fast, offline-first expense tracker designed with smooth ColorOS 17 Liquid Glass. Save bill photos with shop location, split spending by category, and track repeating bills — without reading SMS or linking your bank.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" data-download-btn data-label="Download APK" href="https://github.com/jenilvala-app/personal-expense-tracker/releases/latest">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+            </svg>
+            <span class="btn-text">Download APK</span>
+          </a>
+          <a class="btn btn-secondary" href="#screenshots">See screenshots</a>
+        </div>
+        <div class="release-meta">
+          <span id="release-version">Available via GitHub Releases</span>
+          <span>·</span>
+          <a href="https://github.com/jenilvala-app/personal-expense-tracker" target="_blank" rel="noopener">Source on GitHub</a>
+          <span>·</span>
+          <a href="./privacy.html">Privacy Policy</a>
+        </div>
+      </div>
+
+      <div class="hero-stage" aria-label="App preview screenshots">
+        <div class="phone-frame phone-left" role="button" tabindex="0" data-open-shot="history" aria-label="Open History screenshot">
+          <img data-shot="history" src="./screenshots/history-light.webp" alt="History screen preview" width="560" height="1215" />
+        </div>
+        <div class="phone-frame phone-right" role="button" tabindex="0" data-open-shot="reports" aria-label="Open Reports screenshot">
+          <img data-shot="reports" src="./screenshots/reports-light.webp" alt="Reports screen preview" width="560" height="1215" />
+        </div>
+        <div class="phone-frame phone-main" role="button" tabindex="0" data-open-shot="home" aria-label="Open Home screenshot">
+          <img data-shot="home" src="./screenshots/home-light.webp" alt="Home screen preview" width="560" height="1215" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features">
+      <div class="section-header">
+        <div>
+          <div class="section-kicker">Features</div>
+          <h2>Everything you need. Nothing creepy.</h2>
+        </div>
+        <p class="section-sub">Built for fast everyday tracking with exact integer-paise money math and neutral, distraction-free design.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="card">
+          <div class="icon-tile tile-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2 2 0 0 1 6 5.5h12a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M15 12h5"/></svg>
+          </div>
+          <h3>Live UPI &amp; Cash balances</h3>
+          <p>Separate UPI, Cash, and Total balances computed directly from your ledger using exact integer paise — never rounding errors.</p>
+        </article>
+        <article class="card">
+          <div class="icon-tile tile-violet" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3.5L9.2 6h5.6l1.7 2.5H20v10H4z"/><circle cx="12" cy="13.2" r="3"/></svg>
+          </div>
+          <h3>Bill photos &amp; shop location</h3>
+          <p>Attach combined bill photos from camera or gallery, pinch to zoom every line item, capture GPS location from EXIF, and open in Maps.</p>
+        </article>
+        <article class="card">
+          <div class="icon-tile tile-emerald" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="13" rx="2"/><path d="M4 10h16M8 4v4M16 4v4"/></svg>
+          </div>
+          <h3>Category split &amp; fixed bills</h3>
+          <p>Expandable category-wise breakdown in Reports plus repeating bills (monthly or every 2 months) that prompt for variable amounts like electricity.</p>
+        </article>
+        <article class="card">
+          <div class="icon-tile tile-teal" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 17.5H17a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.7-1.3 4 4 0 0 0-.1 8.3z"/></svg>
+          </div>
+          <h3>Private Google Drive sync</h3>
+          <p>Use Guest mode offline or sign in with Google to sync entries, fixed bills, and receipt photos inside your own hidden App Data folder.</p>
+        </article>
+        <article class="card">
+          <div class="icon-tile tile-orange" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>Zero SMS or bank linking</h3>
+          <p>No SMS reading, no notification access, no developer backend, and no ads or analytics. Your spending stays strictly yours.</p>
+        </article>
+        <article class="card">
+          <div class="icon-tile tile-amber" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="11" width="12" height="8" rx="2"/><path d="M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11"/></svg>
+          </div>
+          <h3>Reminders, CSV &amp; App Lock</h3>
+          <p>Optional 9 PM reminder, custom categories, date-range CSV export for spreadsheets, and fingerprint or phone PIN lock.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Screenshots -->
+    <section class="section" id="screenshots">
+      <div class="section-header">
+        <div>
+          <div class="section-kicker">Screenshots · <span id="shots-theme-label">Light mode</span></div>
+          <h2>See how it looks on your phone.</h2>
+        </div>
+        <p class="section-sub">Screenshots switch automatically with your theme above. Tap any phone to view full size.</p>
+      </div>
+      <div class="shots-grid">
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="home" aria-label="Expand Home screenshot">
+            <img data-shot="home" src="./screenshots/home-light.webp" alt="Home screen showing balances and recent entries" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>Home</strong>
+            <span>Live balances &amp; recent</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="history" aria-label="Expand History screenshot">
+            <img data-shot="history" src="./screenshots/history-light.webp" alt="History screen with search and filter chips" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>History</strong>
+            <span>Search note or location</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="reports" aria-label="Expand Reports screenshot">
+            <img data-shot="reports" src="./screenshots/reports-light.webp" alt="Reports screen with monthly summary and trends" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>Reports</strong>
+            <span>Day to Year comparison</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="split" aria-label="Expand Category split screenshot">
+            <img data-shot="split" src="./screenshots/split-light.webp" alt="Reports category-wise split and fixed bills" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>Bill split</strong>
+            <span>Categories &amp; fixed bills</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="settings" aria-label="Expand Settings screenshot">
+            <img data-shot="settings" src="./screenshots/settings-light.webp" alt="Settings screen with backup, fixed bills, reminder, and app lock" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>Settings</strong>
+            <span>Backup, bills &amp; lock</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install & Specs -->
+    <section class="section" id="install">
+      <div class="split-grid">
+        <div class="card">
+          <div class="section-kicker">Quick install</div>
+          <h3 style="font-size:22px;">Install in 3 steps</h3>
+          <ol class="steps">
+            <li>
+              <span class="step-num">1</span>
+              <div>
+                <strong>Tap Download APK</strong>
+                <span>Gets the latest signed Android APK straight from GitHub Releases.</span>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div>
+                <strong>Allow unknown apps (once)</strong>
+                <span>Open the downloaded APK and let your browser or File Manager install it.</span>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div>
+                <strong>Start tracking</strong>
+                <span>Continue as Guest offline, or sign in with Google to sync privately across phones.</span>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <div class="section-kicker">App details</div>
+          <h3 style="font-size:22px;">Built clean</h3>
+          <div class="spec-list">
+            <div class="spec-row"><span>Package ID</span><span><code>com.jenil.expensetracker</code></span></div>
+            <div class="spec-row"><span>Latest release</span><span id="spec-version">See GitHub Releases</span></div>
+            <div class="spec-row"><span>Android version</span><span>Android 8.0+ (API 26)</span></div>
+            <div class="spec-row"><span>Money precision</span><span>Exact integer paise (₹)</span></div>
+            <div class="spec-row"><span>Themes</span><span>Auto, Light &amp; OLED Dark</span></div>
+            <div class="spec-row"><span>Ads / Tracking</span><span>None</span></div>
+          </div>
+          <div style="margin-top:20px;">
+            <a class="btn btn-primary" style="width:100%;" data-download-btn href="https://github.com/jenilvala-app/personal-expense-tracker/releases/latest">
+              <span class="btn-text">Download Latest APK</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div class="footer-inner">
+      <div>Personal Expense Tracker · Built by Jenil Vala</div>
+      <div class="footer-links">
+        <a href="https://github.com/jenilvala-app/personal-expense-tracker/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/jenilvala-app/personal-expense-tracker" target="_blank" rel="noopener">GitHub</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Full-size Screenshot Lightbox -->
+  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog" aria-label="Screenshot preview">
+    <div class="lightbox-inner">
+      <div class="lightbox-frame">
+        <img id="lightbox-img" src="./screenshots/home-light.webp" alt="Expanded screenshot preview" />
+      </div>
+      <div class="lightbox-bar">
+        <button class="lb-btn" type="button" id="lb-prev" aria-label="Previous screenshot">&#8249;</button>
+        <span id="lightbox-caption">Home</span>
+        <button class="lb-btn" type="button" id="lb-next" aria-label="Next screenshot">&#8250;</button>
+        <button class="lb-btn" type="button" id="lb-close" aria-label="Close preview">&#215;</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js" defer></script>
 </body>
 </html>
