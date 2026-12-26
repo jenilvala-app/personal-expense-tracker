@@ -117,7 +117,7 @@
         </div>
         <h1 class="hero-enter" style="--d:110ms">Track UPI &amp; Cash. Privately.</h1>
         <p class="hero-copy hero-enter" style="--d:170ms">
-          A fast, offline-first expense tracker designed with smooth ColorOS 17 Liquid Glass. Save bill photos with shop location, see clean Day-to-Year reports, and back up privately — without reading SMS or linking your bank.
+          A fast, offline-first expense tracker designed with smooth ColorOS 17 Liquid Glass. Log spends in seconds from the home widget or quick-repeat chips, split group bills cleanly, attach receipt photos with GPS, set a monthly budget, and export A4 PDF statements — with zero SMS reading or ads.
         </p>
         <div class="cta-row hero-enter" style="--d:230ms">
           <a class="btn btn-primary" data-download-btn data-label="Download APK" href="https://github.com/jenilvala-app/personal-expense-tracker/releases/latest">
@@ -164,29 +164,29 @@
           <div class="icon-tile tile-blue" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2 2 0 0 1 6 5.5h12a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M15 12h5"/></svg>
           </div>
-          <h3>Live UPI &amp; Cash balances</h3>
-          <p>Separate UPI, Cash, and Total balances computed directly from your ledger using exact integer paise — never rounding errors.</p>
+          <h3>Live UPI, Cash &amp; Home Widget</h3>
+          <p>Exact integer-paise UPI and Cash balances, 1-tap privacy Eye mask, ATM/cash wallet reconciliation, and a home screen widget with + UPI / + Cash shortcuts.</p>
         </article>
         <article class="card">
           <div class="icon-tile tile-violet" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3.5L9.2 6h5.6l1.7 2.5H20v10H4z"/><circle cx="12" cy="13.2" r="3"/></svg>
           </div>
           <h3>Bill photos &amp; shop location</h3>
-          <p>Attach combined bill photos from camera or gallery, pinch to zoom every line item, capture GPS location from EXIF, and open in Maps.</p>
+          <p>Attach combined bill photos, pinch to zoom every line item, capture shop GPS location from EXIF, open in Maps, and filter with Has bill.</p>
         </article>
         <article class="card">
           <div class="icon-tile tile-emerald" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19.5h14M7.5 19.5V13M12 19.5V7.5M16.5 19.5v-9"/></svg>
           </div>
-          <h3>Clean Day-to-Year reports</h3>
-          <p>Day, Week, Month, Year, and Custom views with UPI vs Cash totals, daily average, trend chart, and simple category spending.</p>
+          <h3>Reports, splits &amp; budget</h3>
+          <p>Day-to-Year analytics with an optional monthly budget cap, group bill splitting (/2, /3, /4), 1-tap Mark settled, and Owed to me tracking.</p>
         </article>
         <article class="card">
           <div class="icon-tile tile-teal" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 17.5H17a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.7-1.3 4 4 0 0 0-.1 8.3z"/></svg>
           </div>
-          <h3>Private Google Drive sync</h3>
-          <p>Use Guest mode offline or sign in with Google to sync entries, categories, and receipt photos inside your own hidden App Data folder.</p>
+          <h3>Drive sync &amp; in-app updates</h3>
+          <p>Use Guest mode offline or sync entries, categories, splits, and receipt photos in your Google Drive App Data folder — plus built-in GitHub release updates.</p>
         </article>
         <article class="card">
           <div class="icon-tile tile-orange" aria-hidden="true">
@@ -199,8 +199,8 @@
           <div class="icon-tile tile-amber" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="11" width="12" height="8" rx="2"/><path d="M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11"/></svg>
           </div>
-          <h3>Reminders, CSV &amp; App Lock</h3>
-          <p>Optional 9 PM reminder, custom categories, date-range CSV export for spreadsheets, and fingerprint or phone PIN lock.</p>
+          <h3>PDF statement, CSV &amp; lock</h3>
+          <p>Export clean A4 PDF expense statements or CSV spreadsheets for any date range, plus optional 9 PM reminders and fingerprint or PIN lock.</p>
         </article>
       </div>
     </section>
@@ -217,47 +217,74 @@
       <div class="shots-grid">
         <div class="shot-item">
           <div class="phone-frame" role="button" tabindex="0" data-open-shot="home" aria-label="Expand Home screenshot">
-            <img data-shot="home" src="./screenshots/home-light.webp" alt="Home screen showing balances and recent entries" width="560" height="1215" loading="lazy" />
+            <img data-shot="home" src="./screenshots/home-light.webp" alt="Home screen showing UPI, Cash, monthly budget, and pending splits" width="560" height="1215" loading="lazy" />
           </div>
           <div class="shot-caption">
             <strong>Home</strong>
-            <span>Live balances &amp; recent</span>
+            <span>Balances, budget &amp; privacy eye</span>
           </div>
         </div>
         <div class="shot-item">
           <div class="phone-frame" role="button" tabindex="0" data-open-shot="history" aria-label="Expand History screenshot">
-            <img data-shot="history" src="./screenshots/history-light.webp" alt="History screen with search and filter chips" width="560" height="1215" loading="lazy" />
+            <img data-shot="history" src="./screenshots/history-light.webp" alt="History screen with search bar, Has bill, and Owed to me filter chips" width="560" height="1215" loading="lazy" />
           </div>
           <div class="shot-caption">
             <strong>History</strong>
-            <span>Search note or location</span>
+            <span>Search, Has bill &amp; Owed to me</span>
           </div>
         </div>
         <div class="shot-item">
           <div class="phone-frame" role="button" tabindex="0" data-open-shot="reports" aria-label="Expand Reports screenshot">
-            <img data-shot="reports" src="./screenshots/reports-light.webp" alt="Reports screen with monthly summary and trends" width="560" height="1215" loading="lazy" />
+            <img data-shot="reports" src="./screenshots/reports-light.webp" alt="Reports screen with monthly summary, budget left, and trend chart" width="560" height="1215" loading="lazy" />
           </div>
           <div class="shot-caption">
             <strong>Reports</strong>
-            <span>Day to Year comparison</span>
+            <span>Day to Year &amp; budget status</span>
           </div>
         </div>
         <div class="shot-item">
-          <div class="phone-frame" role="button" tabindex="0" data-open-shot="entry" aria-label="Expand Bill photo screenshot">
-            <img data-shot="entry" src="./screenshots/entry-light.webp" alt="Add entry screen with Camera, Gallery, and GPS shop location" width="560" height="1215" loading="lazy" />
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="entry" aria-label="Expand Quick Entry screenshot">
+            <img data-shot="entry" src="./screenshots/entry-light.webp" alt="Add entry screen with quick-repeat chips and category buttons" width="560" height="1215" loading="lazy" />
           </div>
           <div class="shot-caption">
-            <strong>Bill photo</strong>
-            <span>Camera, gallery &amp; GPS</span>
+            <strong>Quick entry</strong>
+            <span>1-tap repeat &amp; note suggestions</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="bill" aria-label="Expand Bill Photo and GPS screenshot">
+            <img data-shot="bill" src="./screenshots/bill-light.webp" alt="Receipt bill photo thumbnail and Reliance Smart Bazaar GPS shop location" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>Bill photo &amp; GPS</strong>
+            <span>Receipt zoom &amp; Open in Maps</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="split" aria-label="Expand Group Split screenshot">
+            <img data-shot="split" src="./screenshots/split-light.webp" alt="Split bill controls with Split /3, owed amount, and Mark settled actions" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>Group split</strong>
+            <span>Your share &amp; Mark settled</span>
+          </div>
+        </div>
+        <div class="shot-item">
+          <div class="phone-frame" role="button" tabindex="0" data-open-shot="transfer" aria-label="Expand ATM and Cash match screenshot">
+            <img data-shot="transfer" src="./screenshots/transfer-light.webp" alt="Transfer screen with ATM withdrawal preset and Match actual Cash helper" width="560" height="1215" loading="lazy" />
+          </div>
+          <div class="shot-caption">
+            <strong>ATM &amp; Cash match</strong>
+            <span>Quick transfers &amp; wallet sync</span>
           </div>
         </div>
         <div class="shot-item">
           <div class="phone-frame" role="button" tabindex="0" data-open-shot="settings" aria-label="Expand Settings screenshot">
-            <img data-shot="settings" src="./screenshots/settings-light.webp" alt="Settings screen with backup, reminder, CSV export, and app lock" width="560" height="1215" loading="lazy" />
+            <img data-shot="settings" src="./screenshots/settings-light.webp" alt="Settings screen with Monthly budget, reminder, CSV, PDF statement, and App lock" width="560" height="1215" loading="lazy" />
           </div>
           <div class="shot-caption">
             <strong>Settings</strong>
-            <span>Backup, CSV &amp; lock</span>
+            <span>Budget, CSV, PDF &amp; updates</span>
           </div>
         </div>
       </div>

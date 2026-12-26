@@ -4,11 +4,14 @@
   const LATEST_API = "https://api.github.com/repos/jenilvala-app/personal-expense-tracker/releases/latest";
 
   const SHOTS = [
-    { key: "home", title: "Home", desc: "Live UPI, Cash & total balance" },
-    { key: "history", title: "History", desc: "Search notes or bill locations" },
-    { key: "reports", title: "Reports", desc: "Day, Week, Month & Year trends" },
-    { key: "entry", title: "Bill photo", desc: "Receipt camera, gallery & shop GPS" },
-    { key: "settings", title: "Settings", desc: "Backup, reminders & app lock" },
+    { key: "home", title: "Home", desc: "UPI, Cash, monthly budget, pending splits & privacy eye" },
+    { key: "history", title: "History", desc: "Search notes/locations plus Has bill & Owed to me filters" },
+    { key: "reports", title: "Reports", desc: "Day, Week, Month & Year trends with net personal share" },
+    { key: "entry", title: "Quick Entry", desc: "1-tap quick repeat chips & category pills" },
+    { key: "bill", title: "Bill Photo & GPS", desc: "Combined receipt image, tap to zoom & Open in Maps" },
+    { key: "split", title: "Group Split", desc: "Split /2 /3 /4, track owed share & Mark settled" },
+    { key: "transfer", title: "ATM & Cash Match", desc: "ATM withdrawal, deposit, cash reconciliation & note chips" },
+    { key: "settings", title: "Settings", desc: "Monthly budget, Drive backup, CSV, PDF statement & updates" },
   ];
 
   const mql = window.matchMedia("(prefers-color-scheme: dark)");
