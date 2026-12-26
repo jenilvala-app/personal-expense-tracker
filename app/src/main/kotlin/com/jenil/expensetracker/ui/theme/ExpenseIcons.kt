@@ -1,6 +1,7 @@
 package com.jenil.expensetracker.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -8,11 +9,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
 
 private fun expenseIcon(
     name: String,
     filled: Boolean = false,
     strokeWidth: Float = 1.9f,
+    fillType: PathFillType = PathFillType.NonZero,
     block: PathBuilder.() -> Unit,
 ): ImageVector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
     fill = if (filled) SolidColor(Color.Black) else null,
@@ -20,6 +24,7 @@ private fun expenseIcon(
     strokeLineWidth = if (filled) 0f else strokeWidth,
     strokeLineCap = StrokeCap.Round,
     strokeLineJoin = StrokeJoin.Round,
+    pathFillType = fillType,
     pathBuilder = block,
 ).build()
 
@@ -30,26 +35,55 @@ private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
     close()
 }
 
+private fun PathBuilder.polar(cx: Float, cy: Float, r: Float, deg: Double, move: Boolean = false) {
+    val rad = Math.toRadians(deg)
+    val x = cx + r * cos(rad).toFloat()
+    val y = cy + r * sin(rad).toFloat()
+    if (move) moveTo(x, y) else lineTo(x, y)
+}
+
+/** Smooth 6-tooth mechanical gear outline (unmistakably Settings, not a sun). */
+private fun PathBuilder.gearOuter(
+    cx: Float = 12f,
+    cy: Float = 12f,
+    rValley: Float = 7.1f,
+    rTooth: Float = 9.7f,
+    teeth: Int = 6,
+) {
+    val step = 360.0 / teeth
+    for (i in 0 until teeth) {
+        val base = i * step - 90.0
+        polar(cx, cy, rValley, base - 17.5, move = (i == 0))
+        polar(cx, cy, rTooth, base - 11.5)
+        polar(cx, cy, rTooth, base + 11.5)
+        polar(cx, cy, rValley, base + 17.5)
+        polar(cx, cy, rValley, base + step / 2.0)
+    }
+    close()
+}
+
 /** Stroke & filled vector icons styled to match [dev.irisui.core.IrisIcons]. */
 object ExpenseIcons {
     val History: ImageVector by lazy {
         expenseIcon("History") {
-            circle(12f, 12f, 8.2f)
-            moveTo(12f, 7.6f); lineTo(12f, 12.2f); lineTo(15.2f, 14.2f)
+            circle(12f, 12f, 8.6f)
+            moveTo(12f, 7.4f); lineTo(12f, 12.1f); lineTo(15.2f, 14.2f)
         }
     }
 
+    /** Filled clock with a true EvenOdd cutout for the hands so ColorFilter.tint keeps them visible. */
     val HistoryFilled: ImageVector by lazy {
-        ImageVector.Builder("HistoryFilled", 24.dp, 24.dp, 24f, 24f)
-            .path(fill = SolidColor(Color.Black)) { circle(12f, 12f, 9f) }
-            .path(
-                stroke = SolidColor(Color.White),
-                strokeLineWidth = 2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(12f, 7.4f); lineTo(12f, 12.2f); lineTo(15.3f, 14.2f)
-            }.build()
+        expenseIcon("HistoryFilled", filled = true, fillType = PathFillType.EvenOdd) {
+            circle(12f, 12f, 9.0f)
+            // L-shaped rounded clock hands cutout centered at (12, 12), width = 1.9
+            moveTo(11.05f, 7.2f)
+            arcTo(0.95f, 0.95f, 0f, false, true, 12.95f, 7.2f)
+            lineTo(12.95f, 11.49f)
+            lineTo(15.94f, 13.48f)
+            arcTo(0.95f, 0.95f, 0f, false, true, 14.88f, 15.06f)
+            lineTo(11.05f, 12.51f)
+            close()
+        }
     }
 
     val Reports: ImageVector by lazy {
@@ -69,35 +103,20 @@ object ExpenseIcons {
         }
     }
 
+    /** Chunky 6-tooth gear outline with hollow center. */
     val Settings: ImageVector by lazy {
-        expenseIcon("Settings") {
-            circle(12f, 12f, 3.1f)
-            moveTo(12f, 3.5f); lineTo(12f, 6.1f)
-            moveTo(12f, 17.9f); lineTo(12f, 20.5f)
-            moveTo(3.5f, 12f); lineTo(6.1f, 12f)
-            moveTo(17.9f, 12f); lineTo(20.5f, 12f)
-            moveTo(6f, 6f); lineTo(7.8f, 7.8f)
-            moveTo(16.2f, 16.2f); lineTo(18f, 18f)
-            moveTo(18f, 6f); lineTo(16.2f, 7.8f)
-            moveTo(7.8f, 16.2f); lineTo(6f, 18f)
+        expenseIcon("Settings", strokeWidth = 1.85f) {
+            gearOuter()
+            circle(12f, 12f, 3.0f)
         }
     }
 
+    /** Filled 6-tooth gear with true EvenOdd center hole so ColorFilter.tint preserves the cutout. */
     val SettingsFilled: ImageVector by lazy {
-        ImageVector.Builder("SettingsFilled", 24.dp, 24.dp, 24f, 24f)
-            .path(fill = SolidColor(Color.Black)) { circle(12f, 12f, 6.8f) }
-            .path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 3f,
-                strokeLineCap = StrokeCap.Round,
-            ) {
-                moveTo(12f, 3.2f); lineTo(12f, 20.8f)
-                moveTo(3.2f, 12f); lineTo(20.8f, 12f)
-                moveTo(5.8f, 5.8f); lineTo(18.2f, 18.2f)
-                moveTo(18.2f, 5.8f); lineTo(5.8f, 18.2f)
-            }
-            .path(fill = SolidColor(Color.White)) { circle(12f, 12f, 2.8f) }
-            .build()
+        expenseIcon("SettingsFilled", filled = true, fillType = PathFillType.EvenOdd) {
+            gearOuter(rValley = 7.2f, rTooth = 9.9f)
+            circle(12f, 12f, 3.1f)
+        }
     }
 
     val Wallet: ImageVector by lazy {
