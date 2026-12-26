@@ -55,8 +55,6 @@ import com.jenil.expensetracker.domain.AppRoute
 import com.jenil.expensetracker.domain.CsvExporter
 import com.jenil.expensetracker.domain.GoogleAuthOutcome
 import com.jenil.expensetracker.domain.MainTab
-import com.jenil.expensetracker.features.bills.AddEditFixedBillScreen
-import com.jenil.expensetracker.features.bills.FixedBillsScreen
 import com.jenil.expensetracker.features.categories.CategoriesScreen
 import com.jenil.expensetracker.features.entry.AddEditEntryScreen
 import com.jenil.expensetracker.features.history.HistoryScreen
@@ -660,64 +658,6 @@ fun AppShell() {
                         },
                     )
 
-                    AppRoute.FixedBills -> FixedBillsScreen(
-                        bills = uiState.recurringBills,
-                        allCategories = uiState.allCategories,
-                        onBack = { mainStack.pop() },
-                        onAddBill = { mainStack.push(AppRoute.AddEditFixedBill()) },
-                        onEditBill = { id -> mainStack.push(AppRoute.AddEditFixedBill(billId = id)) },
-                        onMarkPaid = { id, actualAmountRaw, accountOverride, updateUsual, allowNegative ->
-                            val res = controller.markRecurringBillPaid(
-                                id = id,
-                                actualAmountRaw = actualAmountRaw,
-                                accountOverride = accountOverride,
-                                updateUsualAmount = updateUsual,
-                                allowNegative = allowNegative,
-                            )
-                            if (res is SaveEntryResult.Saved) syncState()
-                            res
-                        },
-                    )
-
-                    is AppRoute.AddEditFixedBill -> {
-                        val existingBill = route.billId?.let { controller.getRecurringBillById(it) }
-                        AddEditFixedBillScreen(
-                            existingBill = existingBill,
-                            defaultAccount = uiState.lastUsedAccount,
-                            categories = uiState.categories,
-                            onBack = { mainStack.pop() },
-                            onSave = { editingId, name, amountRaw, account, categoryId, repeatMonths, nextDueEpochDay, note ->
-                                val err = controller.saveRecurringBill(
-                                    editingId = editingId,
-                                    name = name,
-                                    amountRaw = amountRaw,
-                                    account = account,
-                                    categoryId = categoryId,
-                                    repeatMonths = repeatMonths,
-                                    nextDueEpochDay = nextDueEpochDay,
-                                    note = note,
-                                )
-                                if (err == null) syncState()
-                                err
-                            },
-                            onDelete = { id ->
-                                controller.deleteRecurringBill(id)
-                                syncState()
-                            },
-                            onMarkPaid = { id, actualAmountRaw, accountOverride, updateUsual, allowNegative ->
-                                val res = controller.markRecurringBillPaid(
-                                    id = id,
-                                    actualAmountRaw = actualAmountRaw,
-                                    accountOverride = accountOverride,
-                                    updateUsualAmount = updateUsual,
-                                    allowNegative = allowNegative,
-                                )
-                                if (res is SaveEntryResult.Saved) syncState()
-                                res
-                            },
-                        )
-                    }
-
                     else -> MainTabsShell(
                         uiState = uiState,
                         isAuthBusy = isAuthBusy,
@@ -727,7 +667,6 @@ fun AppShell() {
                         onOpenAddEntry = { mainStack.push(AppRoute.AddEditEntry()) },
                         onEditEntry = { id -> mainStack.push(AppRoute.AddEditEntry(entryId = id)) },
                         onOpenCategories = { mainStack.push(AppRoute.Categories) },
-                        onOpenFixedBills = { mainStack.push(AppRoute.FixedBills) },
                         onLoginWithGoogle = { startGoogleLogin() },
                         onBackupNow = { runDriveSync(null, true, null) },
                         onRefresh = {
@@ -821,7 +760,6 @@ private fun MainTabsShell(
     onOpenAddEntry: () -> Unit,
     onEditEntry: (String) -> Unit,
     onOpenCategories: () -> Unit,
-    onOpenFixedBills: () -> Unit,
     onLoginWithGoogle: () -> Unit,
     onBackupNow: () -> Unit,
     onRefresh: () -> Unit,
@@ -911,7 +849,6 @@ private fun MainTabsShell(
                             scrollOffset = homeScrollOffset,
                             onOpenAddEntry = onOpenAddEntry,
                             onEditEntry = onEditEntry,
-                            onOpenFixedBills = onOpenFixedBills,
                         )
 
                         MainTab.History -> HistoryScreen(
@@ -927,12 +864,9 @@ private fun MainTabsShell(
                         MainTab.Reports -> ReportsScreen(
                             transactions = uiState.transactions,
                             categories = uiState.allCategories,
-                            recurringBills = uiState.recurringBills,
                             listState = reportsListState,
                             contentPadding = padding,
                             scrollOffset = reportsScrollOffset,
-                            onOpenFixedBills = onOpenFixedBills,
-                            onEditEntry = onEditEntry,
                         )
 
                         MainTab.Settings -> SettingsScreen(
@@ -956,7 +890,6 @@ private fun MainTabsShell(
                             onBackupNow = onBackupNow,
                             onLogout = onLogout,
                             onOpenCategories = onOpenCategories,
-                            onOpenFixedBills = onOpenFixedBills,
                             onToggleReminder = onToggleReminder,
                             onChangeReminderTime = onChangeReminderTime,
                             onExportCsv = onExportCsv,

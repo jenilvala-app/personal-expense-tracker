@@ -107,6 +107,40 @@ class ReceiptFeatureTest {
     }
 
     @Test
+    fun legacyV3BackupWithRecurringBillsStillDecodesCleanly() {
+        val v3Json = """
+            {
+              "schema_version": 3,
+              "updated_at": 1700000002000,
+              "categories": [{"id":"cat_food","name":"Food","updated_at":100,"deleted":false}],
+              "transactions": [
+                {
+                  "id":"tx-1",
+                  "type":"debit",
+                  "amount_paise":70000,
+                  "account":"upi",
+                  "to_account":null,
+                  "category_id":"cat_food",
+                  "note":"bill",
+                  "date_time":1700000000000,
+                  "created_at":1700000000000,
+                  "updated_at":1700000000000,
+                  "deleted":false,
+                  "receipt_photo_name":null,
+                  "location_name":null,
+                  "latitude":null,
+                  "longitude":null
+                }
+              ],
+              "recurring_bills": [{"id":"b1","name":"Electricity","amount_paise":240000}]
+            }
+        """.trimIndent()
+        val parsed = BackupCodec.decode(v3Json)
+        assertTrue(parsed is BackupParseResult.Ok)
+        assertEquals("tx-1", (parsed as BackupParseResult.Ok).payload.transactions.single().id)
+    }
+
+    @Test
     fun historySearchMatchesLocationNameCaseInsensitively() {
         val ts = LocalDateTime.of(2026, 12, 26, 11, 0).atZone(ist).toInstant().toEpochMilli()
         val entries = listOf(

@@ -7,7 +7,7 @@
     { key: "home", title: "Home", desc: "Live UPI, Cash & total balance" },
     { key: "history", title: "History", desc: "Search notes or bill locations" },
     { key: "reports", title: "Reports", desc: "Day, Week, Month & Year trends" },
-    { key: "split", title: "Bill split", desc: "Category share & fixed bills" },
+    { key: "entry", title: "Bill photo", desc: "Receipt camera, gallery & shop GPS" },
     { key: "settings", title: "Settings", desc: "Backup, reminders & app lock" },
   ];
 

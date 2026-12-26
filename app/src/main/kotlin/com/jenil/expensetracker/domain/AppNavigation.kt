@@ -18,6 +18,4 @@ sealed interface AppRoute {
     data object Main : AppRoute
     data class AddEditEntry(val entryId: String? = null) : AppRoute
     data object Categories : AppRoute
-    data object FixedBills : AppRoute
-    data class AddEditFixedBill(val billId: String? = null) : AppRoute
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,7 +83,10 @@ import dev.irisui.core.IrisIcons
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.core.SmoothRoundedCornerShape
+import dev.irisui.effects.buttonRim
 import dev.irisui.effects.irisClickable
+import dev.irisui.effects.touchGlow
+import dev.irisui.effects.touchMotion
 import dev.irisui.inputs.IrisLoadingSpinner
 import dev.irisui.inputs.IrisTextField
 import dev.irisui.navigation.IrisBackButton
@@ -664,16 +668,16 @@ fun AddEditEntryScreen(
                                         Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        IrisSecondaryButton(
-                                            text = "Take photo",
+                                        CompactPhotoSourcePill(
+                                            text = "Camera",
+                                            icon = ExpenseIcons.Camera,
                                             onClick = ::launchCamera,
-                                            leadingIcon = ExpenseIcons.Camera,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        IrisSecondaryButton(
+                                        CompactPhotoSourcePill(
                                             text = "Gallery",
+                                            icon = ExpenseIcons.Photo,
                                             onClick = ::launchGallery,
-                                            leadingIcon = ExpenseIcons.Photo,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -846,7 +850,7 @@ fun AddEditEntryScreen(
                         )
                     }
                     ExpensePrimaryButton(
-                        text = if (isEditing) "Save changes" else "Save",
+                        text = "Save",
                         onClick = { attemptSave(allowNegative = false) },
                         modifier = Modifier.weight(1f),
                     )
@@ -914,4 +918,40 @@ private fun formatEditableAmount(paise: Long): String {
     val rupees = paise / 100L
     val rem = paise % 100L
     return if (rem == 0L) rupees.toString() else "$rupees.${rem.toString().padStart(2, '0')}"
+}
+
+@Composable
+private fun CompactPhotoSourcePill(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IrisTheme.colors
+    val shape = IrisTheme.shapes.pill
+    Box(
+        modifier
+            .defaultMinSize(minHeight = 46.dp)
+            .touchMotion(shape = shape, highlightAlpha = 0f)
+            .clip(shape)
+            .background(colors.surfaceVariant)
+            .buttonRim(shape, if (colors.isDark) 0.14f else 0.8f)
+            .touchGlow(strength = 0.14f)
+            .irisClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IrisIcon(icon, null, tint = colors.content, size = 18.dp)
+            IrisText(
+                text,
+                style = IrisTheme.typography.button,
+                color = colors.content,
+                maxLines = 1,
+            )
+        }
+    }
 }

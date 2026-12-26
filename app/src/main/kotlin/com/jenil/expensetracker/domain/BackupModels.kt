@@ -1,6 +1,7 @@
 package com.jenil.expensetracker.domain
 
 const val BACKUP_FILE_NAME = "expense_backup.json"
+// Kept at 3 so existing v1.2.0 Drive backups decode without being flagged as newer.
 const val BACKUP_SCHEMA_VERSION = 3
 
 /** Serialized contents of `expense_backup.json` stored in Google Drive `appDataFolder`. */
@@ -9,7 +10,6 @@ data class BackupPayload(
     val updatedAtMillis: Long,
     val categories: List<Category>,
     val transactions: List<ExpenseTransaction>,
-    val recurringBills: List<RecurringBill> = emptyList(),
 )
 
 /** Result of decoding a downloaded backup file. */
@@ -47,21 +47,11 @@ object BackupMerger {
             mergedTransactions[tx.id] = if (existing == null) tx else pickNewerTransaction(existing, tx)
         }
 
-        val mergedBills = linkedMapOf<String, RecurringBill>()
-        for (bill in remote.recurringBills) {
-            mergedBills[bill.id] = bill
-        }
-        for (bill in local.recurringBills) {
-            val existing = mergedBills[bill.id]
-            mergedBills[bill.id] = if (existing == null) bill else pickNewerBill(existing, bill)
-        }
-
         return BackupPayload(
             schemaVersion = BACKUP_SCHEMA_VERSION,
             updatedAtMillis = mergedAtMillis,
             categories = mergedCategories.values.toList(),
             transactions = mergedTransactions.values.toList(),
-            recurringBills = mergedBills.values.toList(),
         )
     }
 
@@ -73,13 +63,6 @@ object BackupMerger {
     }
 
     private fun pickNewerTransaction(a: ExpenseTransaction, b: ExpenseTransaction): ExpenseTransaction = when {
-        b.updatedAtMillis > a.updatedAtMillis -> b
-        a.updatedAtMillis > b.updatedAtMillis -> a
-        b.deleted && !a.deleted -> b
-        else -> a
-    }
-
-    private fun pickNewerBill(a: RecurringBill, b: RecurringBill): RecurringBill = when {
         b.updatedAtMillis > a.updatedAtMillis -> b
         a.updatedAtMillis > b.updatedAtMillis -> a
         b.deleted && !a.deleted -> b
@@ -127,22 +110,6 @@ object BackupCodec {
             sb.append("\"location_name\":").appendJsonNullableString(tx.locationName).append(',')
             sb.append("\"latitude\":").append(tx.latitude ?: "null").append(',')
             sb.append("\"longitude\":").append(tx.longitude ?: "null")
-            sb.append('}')
-        }
-        sb.append("],\"recurring_bills\":[")
-        payload.recurringBills.forEachIndexed { idx, bill ->
-            if (idx > 0) sb.append(',')
-            sb.append('{')
-            sb.append("\"id\":").appendJsonString(bill.id).append(',')
-            sb.append("\"name\":").appendJsonString(bill.name).append(',')
-            sb.append("\"amount_paise\":").append(bill.amountPaise).append(',')
-            sb.append("\"account\":").appendJsonString(bill.account.dbValue).append(',')
-            sb.append("\"category_id\":").appendJsonString(bill.categoryId).append(',')
-            sb.append("\"repeat_months\":").append(bill.repeatMonths).append(',')
-            sb.append("\"next_due_epoch_day\":").append(bill.nextDueEpochDay).append(',')
-            sb.append("\"note\":").appendJsonNullableString(bill.note).append(',')
-            sb.append("\"updated_at\":").append(bill.updatedAtMillis).append(',')
-            sb.append("\"deleted\":").append(bill.deleted)
             sb.append('}')
         }
         sb.append("]}")
@@ -209,36 +176,12 @@ object BackupCodec {
                 entry
             }
 
-            val rawBills = root["recurring_bills"] as? List<*> ?: emptyList<Any?>()
-            val recurringBills = rawBills.map { item ->
-                val obj = item as? Map<*, *>
-                    ?: return BackupParseResult.Corrupted("Invalid recurring bill object.")
-                val amountPaise = obj.requireLong("amount_paise")
-                val repeatMonths = obj.requireLong("repeat_months")
-                if (amountPaise < 0L || repeatMonths < 1L) {
-                    return BackupParseResult.Corrupted("Invalid recurring bill amount or repeat_months.")
-                }
-                RecurringBill(
-                    id = obj.requireString("id"),
-                    name = obj.requireString("name"),
-                    amountPaise = amountPaise,
-                    account = AccountType.fromDbValue(obj.requireString("account")),
-                    categoryId = obj.requireString("category_id"),
-                    repeatMonths = repeatMonths.toInt(),
-                    nextDueEpochDay = obj.requireLong("next_due_epoch_day"),
-                    note = obj.optionalString("note"),
-                    updatedAtMillis = obj.requireLong("updated_at"),
-                    deleted = obj.requireBoolean("deleted"),
-                )
-            }
-
             BackupParseResult.Ok(
                 BackupPayload(
                     schemaVersion = schemaVersion.toInt(),
                     updatedAtMillis = updatedAt,
                     categories = categories,
                     transactions = transactions,
-                    recurringBills = recurringBills,
                 ),
             )
         } catch (e: Exception) {
