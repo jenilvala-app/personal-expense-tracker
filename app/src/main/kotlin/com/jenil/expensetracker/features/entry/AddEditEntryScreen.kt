@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.domain.AccountType
 import com.jenil.expensetracker.domain.Category
 import com.jenil.expensetracker.domain.DateFormatting
+import com.jenil.expensetracker.domain.EntrySuggestions
 import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.MoneyRules
 import com.jenil.expensetracker.domain.TransactionType
@@ -91,10 +93,12 @@ import dev.irisui.inputs.IrisLoadingSpinner
 import dev.irisui.inputs.IrisTextField
 import dev.irisui.navigation.IrisBackButton
 import dev.irisui.navigation.IrisChip
+import dev.irisui.navigation.IrisChipRow
 import dev.irisui.navigation.IrisLargeTitleScaffold
 import dev.irisui.navigation.IrisSegmentedTabs
 import dev.irisui.navigation.titleScrollOffset
 import dev.irisui.popups.IrisDialog
+import dev.irisui.popups.IrisInputDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,6 +122,12 @@ fun AddEditEntryScreen(
     categories: List<Category>,
     onBack: () -> Unit,
     onSuppressAutoLock: (Boolean) -> Unit = {},
+    initialType: TransactionType? = null,
+    initialAccount: AccountType? = null,
+    transactions: List<ExpenseTransaction> = emptyList(),
+    cashBalancePaise: Long = 0L,
+    onReconcileCashBalance: ((String) -> SaveEntryResult)? = null,
+    onSettleSplit: ((String, AccountType) -> Boolean)? = null,
     onSave: (
         editingId: String?,
         type: TransactionType,
@@ -132,6 +142,7 @@ fun AddEditEntryScreen(
         locationName: String?,
         latitude: Double?,
         longitude: Double?,
+        splitOwedRaw: String,
     ) -> SaveEntryResult,
     onDelete: (String) -> Unit,
 ) {
@@ -144,18 +155,18 @@ fun AddEditEntryScreen(
     val isEditing = existingEntry != null
     val isOpeningEntry = existingEntry?.type == TransactionType.OPENING
 
-    var selectedType by remember(existingEntry?.id) {
-        mutableStateOf(existingEntry?.type ?: TransactionType.DEBIT)
+    var selectedType by remember(existingEntry?.id, initialType) {
+        mutableStateOf(existingEntry?.type ?: initialType ?: TransactionType.DEBIT)
     }
     var amountRaw by remember(existingEntry?.id) {
         mutableStateOf(existingEntry?.let { formatEditableAmount(it.amountPaise) } ?: "")
     }
-    var account by remember(existingEntry?.id) {
-        mutableStateOf(existingEntry?.account ?: defaultAccount)
+    var account by remember(existingEntry?.id, initialAccount) {
+        mutableStateOf(existingEntry?.account ?: initialAccount ?: defaultAccount)
     }
-    var toAccount by remember(existingEntry?.id) {
+    var toAccount by remember(existingEntry?.id, initialAccount) {
         mutableStateOf(
-            existingEntry?.toAccount ?: if ((existingEntry?.account ?: defaultAccount) == AccountType.UPI) {
+            existingEntry?.toAccount ?: if ((existingEntry?.account ?: initialAccount ?: defaultAccount) == AccountType.UPI) {
                 AccountType.CASH
             } else {
                 AccountType.UPI
@@ -182,6 +193,11 @@ fun AddEditEntryScreen(
     }
     var longitude by remember(existingEntry?.id) {
         mutableStateOf(existingEntry?.longitude)
+    }
+    var splitOwedRaw by remember(existingEntry?.id) {
+        mutableStateOf(
+            existingEntry?.splitOwedPaise?.takeIf { it > 0L }?.let { formatEditableAmount(it) } ?: "",
+        )
     }
     var isImportingPhoto by remember { mutableStateOf(false) }
     var photoStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -210,6 +226,19 @@ fun AddEditEntryScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var negativeWarning by remember { mutableStateOf<SaveEntryResult.ConfirmNegative?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showMatchCashDialog by remember { mutableStateOf(false) }
+    var matchCashInput by remember { mutableStateOf("") }
+    var matchCashError by remember { mutableStateOf<String?>(null) }
+
+    val quickRepeatSuggestions = remember(transactions, selectedType, categories, isEditing) {
+        if (isEditing) emptyList() else EntrySuggestions.quickRepeats(transactions, selectedType, categories)
+    }
+    val noteSuggestions = remember(transactions, note) {
+        EntrySuggestions.noteSuggestions(transactions, note)
+    }
+    val locationSuggestions = remember(transactions, locationName) {
+        EntrySuggestions.locationSuggestions(transactions, locationName)
+    }
 
     fun cleanupUnsavedTempPhotos(keepFileName: String? = existingEntry?.receiptPhotoName) {
         val toRemove = addedTempPhotoFiles.filter { it != keepFileName }
@@ -375,6 +404,7 @@ fun AddEditEntryScreen(
             locationName,
             latitude,
             longitude,
+            if (selectedType == TransactionType.DEBIT) splitOwedRaw else "",
         )
         when (result) {
             is SaveEntryResult.Saved -> {
@@ -560,6 +590,39 @@ fun AddEditEntryScreen(
                         }
                     }
 
+                    if (!isEditing && quickRepeatSuggestions.isNotEmpty()) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                IrisText(
+                                    "Quick repeat",
+                                    style = IrisTheme.typography.caption,
+                                    color = colors.contentSecondary,
+                                    modifier = Modifier.padding(horizontal = 24.dp),
+                                )
+                                IrisChipRow(contentPadding = PaddingValues(horizontal = 16.dp)) {
+                                    items(quickRepeatSuggestions.size) { index ->
+                                        val suggestion = quickRepeatSuggestions[index]
+                                        IrisChip(
+                                            text = suggestion.label,
+                                            selected = amountRaw == formatEditableAmount(suggestion.amountPaise) &&
+                                                note == suggestion.note.orEmpty() &&
+                                                selectedCategoryId == suggestion.categoryId,
+                                            onClick = {
+                                                amountRaw = formatEditableAmount(suggestion.amountPaise)
+                                                account = suggestion.account
+                                                if (selectedType == TransactionType.DEBIT) {
+                                                    selectedCategoryId = suggestion.categoryId
+                                                }
+                                                note = suggestion.note.orEmpty()
+                                                errorMessage = null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                             IrisText(
@@ -593,6 +656,49 @@ fun AddEditEntryScreen(
                                     style = IrisTheme.typography.caption,
                                     color = colors.contentSecondary,
                                 )
+                                if (!isEditing) {
+                                    Spacer(Modifier.height(10.dp))
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        IrisChip(
+                                            text = "ATM withdrawal",
+                                            selected = account == AccountType.UPI && toAccount == AccountType.CASH,
+                                            onClick = {
+                                                account = AccountType.UPI
+                                                toAccount = AccountType.CASH
+                                                if (note.isBlank() || note == "Cash deposit") {
+                                                    note = "ATM withdrawal"
+                                                }
+                                            },
+                                        )
+                                        IrisChip(
+                                            text = "Cash deposit",
+                                            selected = account == AccountType.CASH && toAccount == AccountType.UPI,
+                                            onClick = {
+                                                account = AccountType.CASH
+                                                toAccount = AccountType.UPI
+                                                if (note.isBlank() || note == "ATM withdrawal") {
+                                                    note = "Cash deposit"
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (onReconcileCashBalance != null) {
+                                        Spacer(Modifier.height(10.dp))
+                                        IrisChip(
+                                            text = "Match actual Cash (${MoneyRules.formatInr(cashBalancePaise)})",
+                                            selected = false,
+                                            onClick = {
+                                                matchCashInput = formatEditableAmount(cashBalancePaise.coerceAtLeast(0L))
+                                                matchCashError = null
+                                                showMatchCashDialog = true
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -636,6 +742,127 @@ fun AddEditEntryScreen(
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                             )
+                            if (noteSuggestions.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                IrisChipRow(contentPadding = PaddingValues(0.dp)) {
+                                    items(noteSuggestions.size) { index ->
+                                        val suggested = noteSuggestions[index]
+                                        IrisChip(
+                                            text = suggested,
+                                            selected = false,
+                                            onClick = { note = suggested },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (selectedType == TransactionType.DEBIT) {
+                        item {
+                            val totalPaise = MoneyRules.parseRupeesToPaise(amountRaw) ?: 0L
+                            val owedPaise = MoneyRules.parseRupeesToPaise(splitOwedRaw) ?: 0L
+                            val yourSharePaise = (totalPaise - owedPaise).coerceAtLeast(0L)
+                            val isSettled = existingEntry?.splitSettled == true
+                            val pendingSettlement = existingEntry != null && existingEntry.isPendingSplit()
+
+                            IrisCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                                IrisText(
+                                    "Split with friends (optional)",
+                                    style = IrisTheme.typography.sectionHeader,
+                                    color = colors.contentSecondary,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                if (totalPaise > 0L && !isSettled) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        listOf(2, 3, 4).forEach { people ->
+                                            val sharePerPerson = totalPaise / people.toLong()
+                                            val friendsOwe = (totalPaise - sharePerPerson).coerceAtLeast(0L)
+                                            IrisChip(
+                                                text = "Split /$people",
+                                                selected = owedPaise == friendsOwe && friendsOwe > 0L,
+                                                onClick = {
+                                                    splitOwedRaw = formatEditableAmount(friendsOwe)
+                                                    errorMessage = null
+                                                },
+                                            )
+                                        }
+                                        if (splitOwedRaw.isNotEmpty()) {
+                                            IrisChip(
+                                                text = "Clear",
+                                                selected = false,
+                                                onClick = { splitOwedRaw = "" },
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                }
+                                IrisTextField(
+                                    value = splitOwedRaw,
+                                    onValueChange = {
+                                        if (!isSettled) {
+                                            splitOwedRaw = sanitizeMoneyInput(it)
+                                            errorMessage = null
+                                        }
+                                    },
+                                    label = "Owed back to you (₹)",
+                                    placeholder = "0.00",
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                                )
+                                if (totalPaise > 0L && owedPaise in 1L..totalPaise) {
+                                    Spacer(Modifier.height(6.dp))
+                                    val settledSource = existingEntry
+                                    IrisText(
+                                        text = if (isSettled) {
+                                            "Split settled · ${MoneyRules.formatInr(settledSource.splitOwedPaise)} repaid (your share ${MoneyRules.formatInr(yourSharePaise)})"
+                                        } else {
+                                            "Your share: ${MoneyRules.formatInr(yourSharePaise)} · Reports count only your share"
+                                        },
+                                        style = IrisTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
+                                        color = if (isSettled) ExpenseSemanticColors.Income else colors.contentSecondary,
+                                    )
+                                }
+                                if (pendingSettlement && onSettleSplit != null) {
+                                    val settleEntry = existingEntry
+                                    Spacer(Modifier.height(10.dp))
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        IrisChip(
+                                            text = "Mark settled → UPI",
+                                            selected = false,
+                                            onClick = {
+                                                if (onSettleSplit(settleEntry.id, AccountType.UPI)) {
+                                                    didSave = true
+                                                    cleanupUnsavedTempPhotos(keepFileName = settleEntry.receiptPhotoName)
+                                                    onBack()
+                                                }
+                                            },
+                                        )
+                                        IrisChip(
+                                            text = "Mark settled → Cash",
+                                            selected = false,
+                                            onClick = {
+                                                if (onSettleSplit(settleEntry.id, AccountType.CASH)) {
+                                                    didSave = true
+                                                    cleanupUnsavedTempPhotos(keepFileName = settleEntry.receiptPhotoName)
+                                                    onBack()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -773,6 +1000,25 @@ fun AddEditEntryScreen(
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                             )
+                            if (locationSuggestions.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                IrisChipRow(contentPadding = PaddingValues(0.dp)) {
+                                    items(locationSuggestions.size) { index ->
+                                        val loc = locationSuggestions[index]
+                                        IrisChip(
+                                            text = loc.locationName,
+                                            selected = false,
+                                            onClick = {
+                                                locationName = loc.locationName
+                                                if (latitude == null && longitude == null) {
+                                                    latitude = loc.latitude
+                                                    longitude = loc.longitude
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
 
                             val lat = latitude
                             val lng = longitude
@@ -888,6 +1134,36 @@ fun AddEditEntryScreen(
                     cleanupUnsavedTempPhotos(keepFileName = existingEntry.receiptPhotoName)
                     onDelete(it.id)
                     onBack()
+                }
+            },
+        )
+
+        IrisInputDialog(
+            visible = showMatchCashDialog,
+            onDismissRequest = { showMatchCashDialog = false },
+            title = "Match wallet cash",
+            message = matchCashError
+                ?: "Current balance is ${MoneyRules.formatInr(cashBalancePaise)}. Enter the actual cash in your wallet (₹) to auto-record the difference.",
+            value = matchCashInput,
+            onValueChange = {
+                matchCashInput = sanitizeMoneyInput(it)
+                matchCashError = null
+            },
+            placeholder = "0.00",
+            confirmText = "Apply",
+            dismissText = "Cancel",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            onConfirm = { entered ->
+                val handler = onReconcileCashBalance ?: return@IrisInputDialog
+                when (val result = handler(entered)) {
+                    is SaveEntryResult.Saved -> {
+                        showMatchCashDialog = false
+                        didSave = true
+                        cleanupUnsavedTempPhotos(keepFileName = existingEntry?.receiptPhotoName)
+                        onBack()
+                    }
+                    is SaveEntryResult.Error -> matchCashError = result.message
+                    is SaveEntryResult.ConfirmNegative -> matchCashError = "Enter a non-negative Cash amount."
                 }
             },
         )

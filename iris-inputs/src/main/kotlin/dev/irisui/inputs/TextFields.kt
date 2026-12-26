@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.irisui.core.IrisIcon
 import dev.irisui.core.IrisIcons
-import dev.irisui.core.IrisSettingsBlue
 import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.effects.GlassDefaults
@@ -155,7 +154,7 @@ fun IrisUnderlineTextField(
     val colors = IrisTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val lineColor = if (focused) (if (colors.isDark) IrisSettingsBlue else colors.accent) else colors.divider
+    val lineColor = if (focused) colors.accent else colors.divider
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f)) {
         BasicTextField(
             value = value,
@@ -163,7 +162,7 @@ fun IrisUnderlineTextField(
             enabled = enabled,
             singleLine = singleLine,
             textStyle = IrisTheme.typography.menuItem.copy(fontSize = 16.sp).merge(color = colors.content),
-            cursorBrush = SolidColor(if (colors.isDark) IrisSettingsBlue else colors.accent),
+            cursorBrush = SolidColor(colors.accent),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             interactionSource = interaction,

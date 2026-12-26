@@ -11,6 +11,7 @@ import com.jenil.expensetracker.domain.ExpenseTransaction
 import com.jenil.expensetracker.domain.MoneyRules
 import com.jenil.expensetracker.domain.TransactionType
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 
@@ -36,6 +37,11 @@ data class ExpenseUiState(
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
     val appLockEnabled: Boolean = false,
+    val balancesHidden: Boolean = false,
+    val monthlyBudgetPaise: Long? = null,
+    val currentMonthSpentPaise: Long = 0L,
+    val pendingSplitOwedPaise: Long = 0L,
+    val pendingSplitCount: Int = 0,
 )
 
 /** Outcome of attempting to save a transaction entry. */
@@ -122,6 +128,7 @@ class ExpenseController(
         locationName: String? = null,
         latitude: Double? = null,
         longitude: Double? = null,
+        splitOwedRaw: String = "",
     ): SaveEntryResult {
         val amountPaise = MoneyRules.parseRupeesToPaise(amountRaw)
             ?: return SaveEntryResult.Error("Enter a valid amount (up to 2 decimal places).")
@@ -131,6 +138,20 @@ class ExpenseController(
         } else if (amountPaise <= 0L) {
             return SaveEntryResult.Error("Amount must be more than ₹0.00.")
         }
+
+        val resolvedSplitOwed = if (type == TransactionType.DEBIT && splitOwedRaw.trim().isNotEmpty()) {
+            val parsedSplit = MoneyRules.parseRupeesToPaise(splitOwedRaw)
+                ?: return SaveEntryResult.Error("Enter a valid owed split amount.")
+            if (parsedSplit > amountPaise) {
+                return SaveEntryResult.Error("Owed split amount cannot exceed entry total.")
+            }
+            parsedSplit
+        } else {
+            0L
+        }
+
+        val existing = editingId?.let { repository.getTransactionById(it) }
+        val resolvedSplitSettled = if (resolvedSplitOwed == 0L) false else existing?.splitSettled ?: false
 
         val resolvedToAccount = if (type == TransactionType.TRANSFER) {
             toAccount ?: return SaveEntryResult.Error("Choose a destination account.")
@@ -168,6 +189,8 @@ class ExpenseController(
             locationName = resolvedLocationName,
             latitude = latitude,
             longitude = longitude,
+            splitOwedPaise = resolvedSplitOwed,
+            splitSettled = resolvedSplitSettled,
         )
 
         if (!allowNegative && (type == TransactionType.DEBIT || type == TransactionType.TRANSFER)) {
@@ -195,6 +218,8 @@ class ExpenseController(
                 locationName = resolvedLocationName,
                 latitude = latitude,
                 longitude = longitude,
+                splitOwedPaise = resolvedSplitOwed,
+                splitSettled = resolvedSplitSettled,
             )
         } else {
             repository.updateTransaction(
@@ -210,6 +235,8 @@ class ExpenseController(
                 locationName = resolvedLocationName,
                 latitude = latitude,
                 longitude = longitude,
+                splitOwedPaise = resolvedSplitOwed,
+                splitSettled = resolvedSplitSettled,
             )
         }
 
@@ -237,6 +264,44 @@ class ExpenseController(
         repository.restoreTransaction(id)
         markLocalChange()
         state = buildState(undoDeletedId = null, undoMessage = null)
+    }
+
+    /** Marks a split debit entry as settled and adds a matching reimbursement credit. */
+    fun settleSplit(entryId: String, receiveAccount: AccountType): Boolean {
+        repository.settleSplitTransaction(entryId, receiveAccount) ?: return false
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return true
+    }
+
+    /**
+     * Records a debit or credit Cash entry so the app's Cash balance matches physical cash in wallet.
+     */
+    fun reconcileCashBalance(actualCashRaw: String): SaveEntryResult {
+        val actualPaise = MoneyRules.parseRupeesToPaise(actualCashRaw)
+            ?: return SaveEntryResult.Error("Enter a valid Cash amount.")
+        val currentCash = state.balances.cashBalancePaise
+        val adjustment = MoneyRules.computeCashWalletAdjustment(currentCash, actualPaise)
+            ?: return SaveEntryResult.Error("Cash already matches ${MoneyRules.formatInr(currentCash)}.")
+
+        val categoryId = if (adjustment.type == TransactionType.DEBIT) {
+            state.categories.firstOrNull { it.id == "cat_other" }?.id
+                ?: state.categories.firstOrNull()?.id
+                ?: "cat_other"
+        } else {
+            null
+        }
+        val saved = repository.addTransaction(
+            type = adjustment.type,
+            amountPaise = adjustment.amountPaise,
+            account = AccountType.CASH,
+            categoryId = categoryId,
+            note = "Cash wallet adjustment",
+            dateTimeMillis = nowMillisProvider(),
+        )
+        markLocalChange()
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return SaveEntryResult.Saved(saved)
     }
 
     fun continueAsGuest() {
@@ -331,6 +396,30 @@ class ExpenseController(
         state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
     }
 
+    fun toggleBalancesHidden() {
+        preferences.setBalancesHidden(!preferences.isBalancesHidden())
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+    }
+
+    /** Updates the optional monthly budget cap; blank turns it off. Returns error text if invalid. */
+    fun setMonthlyBudget(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) {
+            preferences.setMonthlyBudgetPaise(null)
+            state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+            return null
+        }
+        val paise = MoneyRules.parseRupeesToPaise(trimmed)
+            ?: return "Enter a valid budget amount."
+        if (paise <= 0L) {
+            preferences.setMonthlyBudgetPaise(null)
+        } else {
+            preferences.setMonthlyBudgetPaise(paise)
+        }
+        state = buildState(undoDeletedId = state.undoDeletedId, undoMessage = state.undoMessage)
+        return null
+    }
+
     /**
      * Logs out of Google and clears local data on the phone so another account cannot inherit it.
      */
@@ -346,6 +435,8 @@ class ExpenseController(
         preferences.setLastBackupError(null)
         preferences.setReminderEnabled(false)
         preferences.setAppLockEnabled(false)
+        preferences.setBalancesHidden(false)
+        preferences.setMonthlyBudgetPaise(null)
         isSyncing = false
         localChangeVersion = 0L
         state = buildState(undoDeletedId = null, undoMessage = null)
@@ -374,10 +465,18 @@ class ExpenseController(
         val allCategories = repository.listCategories(includeDeleted = true)
         val activeCategories = allCategories.filter { !it.deleted }
         val balances = MoneyRules.calculateBalanceSummary(transactions)
-        val todayRange = MoneyRules.dayRange(todayProvider(), zoneProvider())
+        val today = todayProvider()
+        val zone = zoneProvider()
+        val todayRange = MoneyRules.dayRange(today, zone)
         val spentToday = MoneyRules.filterByRange(transactions, todayRange)
             .filter { it.type == TransactionType.DEBIT }
-            .sumOf { it.amountPaise }
+            .sumOf { it.personalSharePaise() }
+        val monthRange = MoneyRules.monthRange(YearMonth.from(today), zone)
+        val monthSpent = MoneyRules.filterByRange(transactions, monthRange)
+            .filter { it.type == TransactionType.DEBIT }
+            .sumOf { it.personalSharePaise() }
+        val pendingSplits = transactions.filter { it.isPendingSplit() }
+        val pendingSplitOwed = MoneyRules.calculatePendingSplitOwedPaise(pendingSplits)
         val authState = AuthState(
             mode = preferences.getAccountMode(),
             email = preferences.getSignedInEmail(),
@@ -404,6 +503,11 @@ class ExpenseController(
             reminderHour = preferences.getReminderHour(),
             reminderMinute = preferences.getReminderMinute(),
             appLockEnabled = preferences.isAppLockEnabled(),
+            balancesHidden = preferences.isBalancesHidden(),
+            monthlyBudgetPaise = preferences.getMonthlyBudgetPaise(),
+            currentMonthSpentPaise = monthSpent,
+            pendingSplitOwedPaise = pendingSplitOwed,
+            pendingSplitCount = pendingSplits.size,
         )
     }
 

@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,10 +52,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jenil.expensetracker.data.ExpenseDatabaseProvider
 import com.jenil.expensetracker.data.SharedPreferencesUserPreferences
+import com.jenil.expensetracker.domain.AccountType
 import com.jenil.expensetracker.domain.AppRoute
 import com.jenil.expensetracker.domain.CsvExporter
 import com.jenil.expensetracker.domain.GoogleAuthOutcome
 import com.jenil.expensetracker.domain.MainTab
+import com.jenil.expensetracker.domain.TransactionType
+import com.jenil.expensetracker.widget.ExpenseWidgetProvider
 import com.jenil.expensetracker.features.categories.CategoriesScreen
 import com.jenil.expensetracker.features.entry.AddEditEntryScreen
 import com.jenil.expensetracker.features.history.HistoryScreen
@@ -74,6 +78,7 @@ import com.jenil.expensetracker.services.CsvShareService
 import com.jenil.expensetracker.services.DriveDeleteResult
 import com.jenil.expensetracker.services.GoogleAuthService
 import com.jenil.expensetracker.services.HttpGoogleDriveClient
+import com.jenil.expensetracker.services.PdfStatementService
 import com.jenil.expensetracker.services.ReceiptPhotoService
 import com.jenil.expensetracker.services.ReceiptPhotoStore
 import com.jenil.expensetracker.services.ReminderScheduler
@@ -126,7 +131,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * CSV export, category CRUD, optional biometric lock, and safe delete-all.
  */
 @Composable
-fun AppShell() {
+fun AppShell(
+    quickLaunchAction: String? = null,
+    onConsumeQuickLaunchAction: () -> Unit = {},
+) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val fragmentActivity = activity as? FragmentActivity
@@ -188,6 +196,7 @@ fun AppShell() {
 
     fun syncState() {
         uiState = controller.state
+        ExpenseWidgetProvider.updateAllWidgets(context)
     }
 
     fun triggerUnlockPrompt() {
@@ -722,6 +731,27 @@ fun AppShell() {
             }
         } else {
             val mainStack = rememberPageStack<AppRoute>(AppRoute.Main)
+            LaunchedEffect(quickLaunchAction, isAppLocked) {
+                if (!isAppLocked && quickLaunchAction != null) {
+                    val targetAccount = when (quickLaunchAction) {
+                        ExpenseWidgetProvider.QUICK_ACTION_ADD_UPI -> AccountType.UPI
+                        ExpenseWidgetProvider.QUICK_ACTION_ADD_CASH -> AccountType.CASH
+                        else -> null
+                    }
+                    onConsumeQuickLaunchAction()
+                    if (targetAccount != null) {
+                        while (mainStack.current != AppRoute.Main) {
+                            mainStack.pop()
+                        }
+                        mainStack.push(
+                            AppRoute.AddEditEntry(
+                                initialType = TransactionType.DEBIT,
+                                initialAccount = targetAccount,
+                            ),
+                        )
+                    }
+                }
+            }
             IrisPageHost(mainStack) { route ->
                 when (route) {
                     is AppRoute.AddEditEntry -> {
@@ -732,7 +762,21 @@ fun AppShell() {
                             categories = uiState.categories,
                             onBack = { mainStack.pop() },
                             onSuppressAutoLock = { suppressNextAutoLock = it },
-                            onSave = { editingId, type, amountRaw, account, toAccount, categoryId, note, dateTimeMillis, allowNegative, receiptPhotoName, locationName, latitude, longitude ->
+                            initialType = route.initialType,
+                            initialAccount = route.initialAccount,
+                            transactions = uiState.transactions,
+                            cashBalancePaise = uiState.balances.cashBalancePaise,
+                            onReconcileCashBalance = { actualRaw ->
+                                controller.reconcileCashBalance(actualRaw).also { res ->
+                                    if (res is SaveEntryResult.Saved) syncState()
+                                }
+                            },
+                            onSettleSplit = { entryId, receiveAccount ->
+                                controller.settleSplit(entryId, receiveAccount).also { settled ->
+                                    if (settled) syncState()
+                                }
+                            },
+                            onSave = { editingId, type, amountRaw, account, toAccount, categoryId, note, dateTimeMillis, allowNegative, receiptPhotoName, locationName, latitude, longitude, splitOwedRaw ->
                                 val result = controller.saveEntry(
                                     editingId = editingId,
                                     type = type,
@@ -747,6 +791,7 @@ fun AppShell() {
                                     locationName = locationName,
                                     latitude = latitude,
                                     longitude = longitude,
+                                    splitOwedRaw = splitOwedRaw,
                                 )
                                 if (result is SaveEntryResult.Saved) syncState()
                                 result
@@ -800,6 +845,15 @@ fun AppShell() {
                             }
                         },
                         onLogout = ::logoutGoogle,
+                        onToggleBalancesHidden = {
+                            controller.toggleBalancesHidden()
+                            syncState()
+                        },
+                        onUpdateMonthlyBudget = { raw ->
+                            val err = controller.setMonthlyBudget(raw)
+                            if (err == null) syncState()
+                            err
+                        },
                         onToggleReminder = ::toggleReminder,
                         onChangeReminderTime = { hour, minute ->
                             controller.setReminderTime(hour, minute)
@@ -819,6 +873,18 @@ fun AppShell() {
                             val ok = CsvShareService.shareCsv(context, csv, startDate, endDate)
                             suppressNextAutoLock = false
                             if (!ok) settingsMessage = "Could not export CSV."
+                        },
+                        onExportPdf = { startDate, endDate ->
+                            suppressNextAutoLock = true
+                            val ok = PdfStatementService.exportAndSharePdf(
+                                context = context,
+                                transactions = uiState.transactions,
+                                categories = uiState.allCategories,
+                                startDate = startDate,
+                                endDate = endDate,
+                            )
+                            suppressNextAutoLock = false
+                            if (!ok) settingsMessage = "Could not export PDF statement."
                         },
                         onToggleAppLock = ::toggleAppLock,
                         onConfirmDeleteAllData = ::deleteAllDataEverywhere,
@@ -917,9 +983,12 @@ private fun MainTabsShell(
     onBackupNow: () -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
+    onToggleBalancesHidden: () -> Unit,
+    onUpdateMonthlyBudget: (String) -> String?,
     onToggleReminder: (Boolean) -> Unit,
     onChangeReminderTime: (Int, Int) -> Unit,
     onExportCsv: (java.time.LocalDate, java.time.LocalDate) -> Unit,
+    onExportPdf: (java.time.LocalDate, java.time.LocalDate) -> Unit,
     onToggleAppLock: (Boolean) -> Unit,
     onConfirmDeleteAllData: () -> Unit,
     onUndoDelete: () -> Unit,
@@ -929,6 +998,7 @@ private fun MainTabsShell(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { MainNavItems.size })
     val selectedIndex = pagerState.currentPage
     val selectedTab = MainTab.entries[selectedIndex]
+    var openPendingSplitsSignal by remember { mutableIntStateOf(0) }
 
     val homeListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
@@ -1009,6 +1079,17 @@ private fun MainTabsShell(
                             scrollOffset = homeScrollOffset,
                             onOpenAddEntry = onOpenAddEntry,
                             onEditEntry = onEditEntry,
+                            onToggleBalancesHidden = onToggleBalancesHidden,
+                            onOpenPendingSplits = {
+                                openPendingSplitsSignal++
+                                scope.launch {
+                                    if (reducedMotion) {
+                                        pagerState.scrollToPage(MainTab.History.ordinal)
+                                    } else {
+                                        pagerState.animateScrollToPage(MainTab.History.ordinal)
+                                    }
+                                }
+                            },
                         )
 
                         MainTab.History -> HistoryScreen(
@@ -1019,6 +1100,7 @@ private fun MainTabsShell(
                             contentPadding = padding,
                             scrollOffset = historyScrollOffset,
                             onEditEntry = onEditEntry,
+                            openPendingSplitsSignal = openPendingSplitsSignal,
                         )
 
                         MainTab.Reports -> ReportsScreen(
@@ -1027,6 +1109,7 @@ private fun MainTabsShell(
                             listState = reportsListState,
                             contentPadding = padding,
                             scrollOffset = reportsScrollOffset,
+                            monthlyBudgetPaise = uiState.monthlyBudgetPaise,
                         )
 
                         MainTab.Settings -> SettingsScreen(
@@ -1040,6 +1123,7 @@ private fun MainTabsShell(
                             reminderEnabled = uiState.reminderEnabled,
                             reminderHour = uiState.reminderHour,
                             reminderMinute = uiState.reminderMinute,
+                            monthlyBudgetPaise = uiState.monthlyBudgetPaise,
                             appLockEnabled = uiState.appLockEnabled,
                             settingsMessage = settingsMessage,
                             isDeletingAll = isDeletingAll,
@@ -1050,9 +1134,11 @@ private fun MainTabsShell(
                             onBackupNow = onBackupNow,
                             onLogout = onLogout,
                             onOpenCategories = onOpenCategories,
+                            onUpdateMonthlyBudget = onUpdateMonthlyBudget,
                             onToggleReminder = onToggleReminder,
                             onChangeReminderTime = onChangeReminderTime,
                             onExportCsv = onExportCsv,
+                            onExportPdf = onExportPdf,
                             onToggleAppLock = onToggleAppLock,
                             onConfirmDeleteAllData = onConfirmDeleteAllData,
                         )

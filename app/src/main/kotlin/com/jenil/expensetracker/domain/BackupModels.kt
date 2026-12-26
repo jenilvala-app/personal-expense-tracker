@@ -109,7 +109,9 @@ object BackupCodec {
             sb.append("\"receipt_photo_name\":").appendJsonNullableString(tx.receiptPhotoName).append(',')
             sb.append("\"location_name\":").appendJsonNullableString(tx.locationName).append(',')
             sb.append("\"latitude\":").append(tx.latitude ?: "null").append(',')
-            sb.append("\"longitude\":").append(tx.longitude ?: "null")
+            sb.append("\"longitude\":").append(tx.longitude ?: "null").append(',')
+            sb.append("\"split_owed_paise\":").append(tx.splitOwedPaise).append(',')
+            sb.append("\"split_settled\":").append(tx.splitSettled)
             sb.append('}')
         }
         sb.append("]}")
@@ -171,6 +173,8 @@ object BackupCodec {
                     locationName = obj.optionalString("location_name"),
                     latitude = obj.optionalDouble("latitude"),
                     longitude = obj.optionalDouble("longitude"),
+                    splitOwedPaise = (obj["split_owed_paise"] as? Long) ?: 0L,
+                    splitSettled = (obj["split_settled"] as? Boolean) ?: false,
                 )
                 EntryValidator.requireValid(entry)
                 entry

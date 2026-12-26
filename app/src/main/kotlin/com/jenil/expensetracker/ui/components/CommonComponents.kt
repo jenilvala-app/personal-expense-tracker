@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.jenil.expensetracker.BuildConfig
 import com.jenil.expensetracker.domain.DateFormatting
 import com.jenil.expensetracker.domain.ExpenseTransaction
+import com.jenil.expensetracker.domain.MoneyRules
 import com.jenil.expensetracker.domain.TransactionType
 import com.jenil.expensetracker.services.AppUpdateInfo
 import com.jenil.expensetracker.services.AppUpdateService
@@ -329,6 +330,16 @@ fun TransactionRow(
             append(entry.locationName)
         } else if (!entry.receiptPhotoName.isNullOrBlank()) {
             append(" · Bill photo")
+        }
+        if (entry.splitOwedPaise > 0L) {
+            append(" · ")
+            append(
+                if (entry.splitSettled) {
+                    "Split settled (${MoneyRules.formatInr(entry.splitOwedPaise)})"
+                } else {
+                    "${MoneyRules.formatInr(entry.splitOwedPaise)} owed"
+                },
+            )
         }
     }
 

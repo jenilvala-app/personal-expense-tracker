@@ -16,10 +16,32 @@ data class HistoryFilter(
     val account: AccountType? = null,
     val categoryId: String? = null,
     val type: TransactionType? = null,
+    val hasReceiptOnly: Boolean = false,
+    val pendingSplitOnly: Boolean = false,
 ) {
     val isActive: Boolean
-        get() = query.isNotBlank() || account != null || categoryId != null || type != null
+        get() = query.isNotBlank() ||
+            account != null ||
+            categoryId != null ||
+            type != null ||
+            hasReceiptOnly ||
+            pendingSplitOnly
 }
+
+enum class BudgetLevel {
+    OK,
+    NEAR_LIMIT,
+    OVER_LIMIT,
+}
+
+/** Evaluated status for the optional monthly spending limit. */
+data class MonthlyBudgetStatus(
+    val budgetPaise: Long,
+    val spentPaise: Long,
+    val remainingPaise: Long,
+    val level: BudgetLevel,
+    val summaryText: String,
+)
 
 /** One calendar day section in the History list. */
 data class DateTransactionGroup(
@@ -162,6 +184,12 @@ object ReportsLogic {
             if (filter.type != null && entry.type != filter.type) {
                 return@filter false
             }
+            if (filter.hasReceiptOnly && entry.receiptPhotoName.isNullOrBlank()) {
+                return@filter false
+            }
+            if (filter.pendingSplitOnly && !entry.isPendingSplit()) {
+                return@filter false
+            }
             true
         }
 
@@ -178,7 +206,7 @@ object ReportsLogic {
                 )
                 val spent = ordered
                     .filter { it.type == TransactionType.DEBIT }
-                    .sumOf { it.amountPaise }
+                    .sumOf { it.personalSharePaise() }
                 DateTransactionGroup(date = date, totalSpentPaise = spent, entries = ordered)
             }
     }
@@ -229,10 +257,11 @@ object ReportsLogic {
         for (entry in currentEntries) {
             when (entry.type) {
                 TransactionType.DEBIT -> {
-                    totalSpent += entry.amountPaise
-                    if (entry.account == AccountType.UPI) spentUpi += entry.amountPaise else spentCash += entry.amountPaise
+                    val share = entry.personalSharePaise()
+                    totalSpent += share
+                    if (entry.account == AccountType.UPI) spentUpi += share else spentCash += share
                     val catId = entry.categoryId ?: "cat_other"
-                    categoryTotals[catId] = (categoryTotals[catId] ?: 0L) + entry.amountPaise
+                    categoryTotals[catId] = (categoryTotals[catId] ?: 0L) + share
                 }
                 TransactionType.CREDIT -> {
                     totalIncome += entry.amountPaise
@@ -243,7 +272,7 @@ object ReportsLogic {
 
         val prevSpent = prevEntries
             .filter { it.type == TransactionType.DEBIT }
-            .sumOf { it.amountPaise }
+            .sumOf { it.personalSharePaise() }
         val delta = totalSpent - prevSpent
         val days = window.dayCount
         val dailyAvg = if (days > 0L) (totalSpent + days / 2L) / days else 0L
@@ -308,7 +337,7 @@ object ReportsLogic {
             for (d in debits) {
                 val hour = Instant.ofEpochMilli(d.dateTimeMillis).atZone(zone).hour
                 val idx = (hour / 4).coerceIn(0, 5)
-                sums[idx] += d.amountPaise
+                sums[idx] += d.personalSharePaise()
             }
             labels.mapIndexed { i, label -> ChartBucket(label, sums[i]) }
         }
@@ -317,7 +346,7 @@ object ReportsLogic {
             for (d in debits) {
                 val date = Instant.ofEpochMilli(d.dateTimeMillis).atZone(zone).toLocalDate()
                 val idx = ChronoUnit.DAYS.between(window.startDate, date).toInt().coerceIn(0, 6)
-                sums[idx] += d.amountPaise
+                sums[idx] += d.personalSharePaise()
             }
             (0..6).map { offset ->
                 val date = window.startDate.plusDays(offset.toLong())
@@ -331,7 +360,7 @@ object ReportsLogic {
             for (d in debits) {
                 val dom = Instant.ofEpochMilli(d.dateTimeMillis).atZone(zone).dayOfMonth
                 val idx = ((dom - 1) / 7).coerceIn(0, bucketCount - 1)
-                sums[idx] += d.amountPaise
+                sums[idx] += d.personalSharePaise()
             }
             (0 until bucketCount).map { i ->
                 val startDay = i * 7 + 1
@@ -343,7 +372,7 @@ object ReportsLogic {
             val sums = LongArray(12)
             for (d in debits) {
                 val month = Instant.ofEpochMilli(d.dateTimeMillis).atZone(zone).monthValue
-                sums[(month - 1).coerceIn(0, 11)] += d.amountPaise
+                sums[(month - 1).coerceIn(0, 11)] += d.personalSharePaise()
             }
             labels.mapIndexed { i, label -> ChartBucket(label, sums[i]) }
         }
@@ -354,7 +383,7 @@ object ReportsLogic {
                 for (d in debits) {
                     val date = Instant.ofEpochMilli(d.dateTimeMillis).atZone(zone).toLocalDate()
                     val idx = ChronoUnit.DAYS.between(window.startDate, date).toInt().coerceIn(0, days - 1)
-                    sums[idx] += d.amountPaise
+                    sums[idx] += d.personalSharePaise()
                 }
                 (0 until days).map { offset ->
                     val date = window.startDate.plusDays(offset.toLong())
@@ -367,7 +396,7 @@ object ReportsLogic {
                     val date = Instant.ofEpochMilli(d.dateTimeMillis).atZone(zone).toLocalDate()
                     val dayIdx = ChronoUnit.DAYS.between(window.startDate, date).coerceIn(0L, days - 1L)
                     val idx = ((dayIdx * bucketCount) / days).toInt().coerceIn(0, bucketCount - 1)
-                    sums[idx] += d.amountPaise
+                    sums[idx] += d.personalSharePaise()
                 }
                 (0 until bucketCount).map { i ->
                     val dayOffset = (i.toLong() * days) / bucketCount
@@ -375,6 +404,34 @@ object ReportsLogic {
                     ChartBucket(date.format(dayNumFmt), sums[i])
                 }
             }
+        }
+    }
+
+    fun evaluateMonthlyBudget(spentPaise: Long, budgetPaise: Long): MonthlyBudgetStatus? {
+        if (budgetPaise <= 0L) return null
+        val remaining = budgetPaise - spentPaise
+        return when {
+            spentPaise > budgetPaise -> MonthlyBudgetStatus(
+                budgetPaise = budgetPaise,
+                spentPaise = spentPaise,
+                remainingPaise = remaining,
+                level = BudgetLevel.OVER_LIMIT,
+                summaryText = "Over budget by ${MoneyRules.formatInr(-remaining)} (limit ${MoneyRules.formatInr(budgetPaise)})",
+            )
+            spentPaise * 100L >= budgetPaise * 80L -> MonthlyBudgetStatus(
+                budgetPaise = budgetPaise,
+                spentPaise = spentPaise,
+                remainingPaise = remaining,
+                level = BudgetLevel.NEAR_LIMIT,
+                summaryText = "Near limit · ${MoneyRules.formatInr(remaining)} left of ${MoneyRules.formatInr(budgetPaise)}",
+            )
+            else -> MonthlyBudgetStatus(
+                budgetPaise = budgetPaise,
+                spentPaise = spentPaise,
+                remainingPaise = remaining,
+                level = BudgetLevel.OK,
+                summaryText = "Budget left: ${MoneyRules.formatInr(remaining)} of ${MoneyRules.formatInr(budgetPaise)}",
+            )
         }
     }
 }

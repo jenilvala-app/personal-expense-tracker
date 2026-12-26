@@ -189,6 +189,33 @@ object MoneyRules {
         range: DateRangeBounds,
     ): List<ExpenseTransaction> = transactions.filter { !it.deleted && range.contains(it.dateTimeMillis) }
 
+    /** Sums un-settled split amounts owed back to the user across all active debit entries. */
+    fun calculatePendingSplitOwedPaise(transactions: Iterable<ExpenseTransaction>): Long =
+        transactions.filter { it.isPendingSplit() }.sumOf { it.splitOwedPaise }
+
+    /** Describes the ledger adjustment needed so Cash matches an actual physical wallet count. */
+    data class WalletAdjustment(
+        val type: TransactionType,
+        val amountPaise: Long,
+    )
+
+    /**
+     * Returns a DEBIT (if actual < recorded) or CREDIT (if actual > recorded) needed to reconcile
+     * physical wallet cash against [currentBalancePaise], or `null` when already equal.
+     */
+    fun computeCashWalletAdjustment(
+        currentBalancePaise: Long,
+        actualBalancePaise: Long,
+    ): WalletAdjustment? {
+        if (actualBalancePaise < 0L) return null
+        val diff = actualBalancePaise - currentBalancePaise
+        return when {
+            diff == 0L -> null
+            diff > 0L -> WalletAdjustment(TransactionType.CREDIT, diff)
+            else -> WalletAdjustment(TransactionType.DEBIT, -diff)
+        }
+    }
+
     private fun formatIndianGrouping(digits: String): String {
         if (digits.length <= 3) return digits
         val lastThree = digits.takeLast(3)

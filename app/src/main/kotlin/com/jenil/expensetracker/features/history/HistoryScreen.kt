@@ -48,6 +48,7 @@ fun HistoryScreen(
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
     onEditEntry: (String) -> Unit,
+    openPendingSplitsSignal: Int = 0,
 ) {
     val colors = IrisTheme.colors
     val today = remember { LocalDate.now(ZoneId.systemDefault()) }
@@ -57,12 +58,24 @@ fun HistoryScreen(
     var selectedAccountName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTypeName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var onlyWithReceipt by rememberSaveable { mutableStateOf(false) }
+    var onlyPendingSplit by rememberSaveable { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(openPendingSplitsSignal) {
+        if (openPendingSplitsSignal > 0) {
+            onlyPendingSplit = true
+            selectedTypeName = null
+            selectedCategoryId = null
+        }
+    }
 
     val filter = HistoryFilter(
         query = query,
         account = selectedAccountName?.let { AccountType.valueOf(it) },
         categoryId = selectedCategoryId,
         type = selectedTypeName?.let { TransactionType.valueOf(it) },
+        hasReceiptOnly = onlyWithReceipt,
+        pendingSplitOnly = onlyPendingSplit,
     )
     val groups = remember(transactions, filter) {
         ReportsLogic.filterAndGroupTransactions(transactions, filter)
@@ -111,6 +124,20 @@ fun HistoryScreen(
                         text = "Cash",
                         selected = filter.account == AccountType.CASH,
                         onClick = { selectedAccountName = AccountType.CASH.name },
+                    )
+                }
+                item {
+                    IrisChip(
+                        text = "Has bill",
+                        selected = filter.hasReceiptOnly,
+                        onClick = { onlyWithReceipt = !onlyWithReceipt },
+                    )
+                }
+                item {
+                    IrisChip(
+                        text = "Owed to me",
+                        selected = filter.pendingSplitOnly,
+                        onClick = { onlyPendingSplit = !onlyPendingSplit },
                     )
                 }
                 item {
@@ -186,6 +213,8 @@ fun HistoryScreen(
                         selectedAccountName = null
                         selectedTypeName = null
                         selectedCategoryId = null
+                        onlyWithReceipt = false
+                        onlyPendingSplit = false
                     },
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )

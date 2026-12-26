@@ -29,6 +29,10 @@ interface UserPreferences {
     fun setReminderTime(hour: Int, minute: Int)
     fun isAppLockEnabled(): Boolean
     fun setAppLockEnabled(enabled: Boolean)
+    fun isBalancesHidden(): Boolean = false
+    fun setBalancesHidden(hidden: Boolean) {}
+    fun getMonthlyBudgetPaise(): Long? = null
+    fun setMonthlyBudgetPaise(budgetPaise: Long?) {}
 }
 
 /** `SharedPreferences`-backed implementation of [UserPreferences]. */
@@ -122,6 +126,28 @@ class SharedPreferencesUserPreferences(context: Context) : UserPreferences {
         prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, enabled).apply()
     }
 
+    override fun isBalancesHidden(): Boolean =
+        prefs.getBoolean(KEY_BALANCES_HIDDEN, false)
+
+    override fun setBalancesHidden(hidden: Boolean) {
+        prefs.edit().putBoolean(KEY_BALANCES_HIDDEN, hidden).apply()
+    }
+
+    override fun getMonthlyBudgetPaise(): Long? {
+        val value = prefs.getLong(KEY_MONTHLY_BUDGET_PAISE, -1L)
+        return if (value > 0L) value else null
+    }
+
+    override fun setMonthlyBudgetPaise(budgetPaise: Long?) {
+        prefs.edit().apply {
+            if (budgetPaise == null || budgetPaise <= 0L) {
+                remove(KEY_MONTHLY_BUDGET_PAISE)
+            } else {
+                putLong(KEY_MONTHLY_BUDGET_PAISE, budgetPaise)
+            }
+        }.apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "expense_tracker_prefs"
         const val KEY_SETUP_COMPLETED = "setup_completed"
@@ -136,6 +162,8 @@ class SharedPreferencesUserPreferences(context: Context) : UserPreferences {
         const val KEY_REMINDER_HOUR = "reminder_hour"
         const val KEY_REMINDER_MINUTE = "reminder_minute"
         const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+        const val KEY_BALANCES_HIDDEN = "balances_hidden"
+        const val KEY_MONTHLY_BUDGET_PAISE = "monthly_budget_paise"
         const val DEFAULT_REMINDER_HOUR = 21 // 9:00 PM
         const val DEFAULT_REMINDER_MINUTE = 0
     }

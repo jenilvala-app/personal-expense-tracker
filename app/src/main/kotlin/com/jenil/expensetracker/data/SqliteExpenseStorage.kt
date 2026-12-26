@@ -43,6 +43,8 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
             if (entry.locationName != null) put(Transactions.COL_LOCATION_NAME, entry.locationName) else putNull(Transactions.COL_LOCATION_NAME)
             if (entry.latitude != null) put(Transactions.COL_LATITUDE, entry.latitude) else putNull(Transactions.COL_LATITUDE)
             if (entry.longitude != null) put(Transactions.COL_LONGITUDE, entry.longitude) else putNull(Transactions.COL_LONGITUDE)
+            put(Transactions.COL_SPLIT_OWED_PAISE, entry.splitOwedPaise)
+            put(Transactions.COL_SPLIT_SETTLED, if (entry.splitSettled) 1 else 0)
         }
         dbHelper.writableDatabase.insertWithOnConflict(
             Transactions.TABLE,
@@ -196,6 +198,8 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
                     if (entry.locationName != null) put(Transactions.COL_LOCATION_NAME, entry.locationName) else putNull(Transactions.COL_LOCATION_NAME)
                     if (entry.latitude != null) put(Transactions.COL_LATITUDE, entry.latitude) else putNull(Transactions.COL_LATITUDE)
                     if (entry.longitude != null) put(Transactions.COL_LONGITUDE, entry.longitude) else putNull(Transactions.COL_LONGITUDE)
+                    put(Transactions.COL_SPLIT_OWED_PAISE, entry.splitOwedPaise)
+                    put(Transactions.COL_SPLIT_SETTLED, if (entry.splitSettled) 1 else 0)
                 }
                 db.insertWithOnConflict(Transactions.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -213,6 +217,8 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
         val locNameIdx = getColumnIndex(Transactions.COL_LOCATION_NAME)
         val latIdx = getColumnIndex(Transactions.COL_LATITUDE)
         val lngIdx = getColumnIndex(Transactions.COL_LONGITUDE)
+        val splitOwedIdx = getColumnIndex(Transactions.COL_SPLIT_OWED_PAISE)
+        val splitSettledIdx = getColumnIndex(Transactions.COL_SPLIT_SETTLED)
         return ExpenseTransaction(
             id = getString(getColumnIndexOrThrow(Transactions.COL_ID)),
             type = TransactionType.fromDbValue(getString(getColumnIndexOrThrow(Transactions.COL_TYPE))),
@@ -229,6 +235,8 @@ class SqliteExpenseStorage(private val dbHelper: ExpenseDatabaseHelper) : Expens
             locationName = if (locNameIdx < 0 || isNull(locNameIdx)) null else getString(locNameIdx),
             latitude = if (latIdx < 0 || isNull(latIdx)) null else getDouble(latIdx),
             longitude = if (lngIdx < 0 || isNull(lngIdx)) null else getDouble(lngIdx),
+            splitOwedPaise = if (splitOwedIdx < 0 || isNull(splitOwedIdx)) 0L else getLong(splitOwedIdx),
+            splitSettled = splitSettledIdx >= 0 && !isNull(splitSettledIdx) && getInt(splitSettledIdx) != 0,
         )
     }
 }

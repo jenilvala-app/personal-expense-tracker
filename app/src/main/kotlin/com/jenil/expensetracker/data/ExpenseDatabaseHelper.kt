@@ -33,6 +33,10 @@ class ExpenseDatabaseHelper(context: Context) : SQLiteOpenHelper(
         if (oldVersion == 3 && newVersion > 3) {
             db.execSQL("DROP TABLE IF EXISTS recurring_bills")
         }
+        if (oldVersion < 5) {
+            db.execSQL(DatabaseContract.Transactions.MIGRATE_V4_TO_V5_SPLIT_OWED_SQL)
+            db.execSQL(DatabaseContract.Transactions.MIGRATE_V4_TO_V5_SPLIT_SETTLED_SQL)
+        }
     }
 
     internal fun seedDefaultCategories(db: SQLiteDatabase, timestampMillis: Long) {

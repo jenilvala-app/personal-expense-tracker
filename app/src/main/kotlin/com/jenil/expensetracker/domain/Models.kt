@@ -46,7 +46,16 @@ data class ExpenseTransaction(
     val locationName: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-)
+    val splitOwedPaise: Long = 0L,
+    val splitSettled: Boolean = false,
+) {
+    /** Net personal expense share after subtracting any friend-owed split portion on debits. */
+    fun personalSharePaise(): Long =
+        if (type == TransactionType.DEBIT) (amountPaise - splitOwedPaise).coerceAtLeast(0L) else amountPaise
+
+    fun isPendingSplit(): Boolean =
+        !deleted && type == TransactionType.DEBIT && splitOwedPaise > 0L && !splitSettled
+}
 
 /** Spending category with soft-delete support for future Drive sync. */
 data class Category(
@@ -128,6 +137,15 @@ object EntryValidator {
         }
         if (entry.type == TransactionType.DEBIT && entry.categoryId.isNullOrBlank()) {
             errors += "Spend entries require a category."
+        }
+        if (entry.splitOwedPaise < 0L) {
+            errors += "Split owed amount cannot be negative."
+        }
+        if (entry.type != TransactionType.DEBIT && (entry.splitOwedPaise > 0L || entry.splitSettled)) {
+            errors += "Only spend entries can have split amounts."
+        }
+        if (entry.splitOwedPaise > entry.amountPaise) {
+            errors += "Split owed amount cannot exceed entry total."
         }
         return errors
     }

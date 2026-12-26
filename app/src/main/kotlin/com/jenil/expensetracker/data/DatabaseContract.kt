@@ -6,8 +6,8 @@ package com.jenil.expensetracker.data
  */
 object DatabaseContract {
     const val DATABASE_NAME = "expense_tracker.db"
-    // Bumped to 4 so existing v1.2.0 (v3) installs upgrade cleanly and drop unused recurring_bills.
-    const val DATABASE_VERSION = 4
+    // Bumped to 5 for split expense tracking (`split_owed_paise`, `split_settled`).
+    const val DATABASE_VERSION = 5
 
     object Transactions {
         const val TABLE = "transactions"
@@ -26,6 +26,8 @@ object DatabaseContract {
         const val COL_LOCATION_NAME = "location_name"
         const val COL_LATITUDE = "latitude"
         const val COL_LONGITUDE = "longitude"
+        const val COL_SPLIT_OWED_PAISE = "split_owed_paise"
+        const val COL_SPLIT_SETTLED = "split_settled"
 
         const val CREATE_SQL = """
             CREATE TABLE IF NOT EXISTS $TABLE (
@@ -43,7 +45,9 @@ object DatabaseContract {
                 $COL_RECEIPT_PHOTO_NAME TEXT,
                 $COL_LOCATION_NAME TEXT,
                 $COL_LATITUDE REAL,
-                $COL_LONGITUDE REAL
+                $COL_LONGITUDE REAL,
+                $COL_SPLIT_OWED_PAISE INTEGER NOT NULL DEFAULT 0 CHECK ($COL_SPLIT_OWED_PAISE >= 0),
+                $COL_SPLIT_SETTLED INTEGER NOT NULL DEFAULT 0 CHECK ($COL_SPLIT_SETTLED IN (0, 1))
             )
         """
 
@@ -51,6 +55,10 @@ object DatabaseContract {
         const val MIGRATE_V1_TO_V2_LOCATION_SQL = "ALTER TABLE $TABLE ADD COLUMN $COL_LOCATION_NAME TEXT"
         const val MIGRATE_V1_TO_V2_LAT_SQL = "ALTER TABLE $TABLE ADD COLUMN $COL_LATITUDE REAL"
         const val MIGRATE_V1_TO_V2_LNG_SQL = "ALTER TABLE $TABLE ADD COLUMN $COL_LONGITUDE REAL"
+        const val MIGRATE_V4_TO_V5_SPLIT_OWED_SQL =
+            "ALTER TABLE $TABLE ADD COLUMN $COL_SPLIT_OWED_PAISE INTEGER NOT NULL DEFAULT 0"
+        const val MIGRATE_V4_TO_V5_SPLIT_SETTLED_SQL =
+            "ALTER TABLE $TABLE ADD COLUMN $COL_SPLIT_SETTLED INTEGER NOT NULL DEFAULT 0"
 
         const val CREATE_INDEX_DATE_SQL =
             "CREATE INDEX IF NOT EXISTS idx_transactions_date_time ON $TABLE ($COL_DATE_TIME DESC)"

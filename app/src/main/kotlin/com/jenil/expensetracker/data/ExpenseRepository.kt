@@ -98,6 +98,8 @@ class ExpenseRepository(
         locationName: String? = null,
         latitude: Double? = null,
         longitude: Double? = null,
+        splitOwedPaise: Long = 0L,
+        splitSettled: Boolean = false,
     ): ExpenseTransaction {
         val now = clockMillis()
         val entry = ExpenseTransaction(
@@ -116,6 +118,8 @@ class ExpenseRepository(
             locationName = locationName?.trim()?.takeIf { it.isNotEmpty() },
             latitude = latitude,
             longitude = longitude,
+            splitOwedPaise = splitOwedPaise,
+            splitSettled = splitSettled,
         )
         EntryValidator.requireValid(entry)
         storage.upsertTransaction(entry)
@@ -135,6 +139,8 @@ class ExpenseRepository(
         locationName: String? = null,
         latitude: Double? = null,
         longitude: Double? = null,
+        splitOwedPaise: Long = 0L,
+        splitSettled: Boolean = false,
     ): ExpenseTransaction {
         val existing = storage.findTransactionById(id)
             ?: throw NoSuchElementException("Transaction not found: $id")
@@ -151,10 +157,47 @@ class ExpenseRepository(
             locationName = locationName?.trim()?.takeIf { it.isNotEmpty() },
             latitude = latitude,
             longitude = longitude,
+            splitOwedPaise = splitOwedPaise,
+            splitSettled = splitSettled,
         )
         EntryValidator.requireValid(updated)
         storage.upsertTransaction(updated)
         return updated
+    }
+
+    /**
+     * Marks a pending split debit as settled and adds a matching reimbursement credit into
+     * [receiveAccount] so the real UPI/Cash balance reflects the money coming back.
+     */
+    fun settleSplitTransaction(
+        debitId: String,
+        receiveAccount: AccountType,
+    ): Pair<ExpenseTransaction, ExpenseTransaction>? {
+        val existing = storage.findTransactionById(debitId) ?: return null
+        if (!existing.isPendingSplit()) return null
+        val now = clockMillis()
+        val updatedDebit = existing.copy(
+            splitSettled = true,
+            updatedAtMillis = now,
+        )
+        EntryValidator.requireValid(updatedDebit)
+        storage.upsertTransaction(updatedDebit)
+
+        val settlementNote = existing.note?.takeIf { it.isNotBlank() }?.let { "Settled: $it" } ?: "Split settled"
+        val settlementCredit = ExpenseTransaction(
+            id = idGenerator(),
+            type = TransactionType.CREDIT,
+            amountPaise = existing.splitOwedPaise,
+            account = receiveAccount,
+            note = settlementNote,
+            dateTimeMillis = now,
+            createdAtMillis = now,
+            updatedAtMillis = now,
+            deleted = false,
+        )
+        EntryValidator.requireValid(settlementCredit)
+        storage.upsertTransaction(settlementCredit)
+        return updatedDebit to settlementCredit
     }
 
     /** Soft-deletes the entry so Drive sync never resurrects deleted rows. */

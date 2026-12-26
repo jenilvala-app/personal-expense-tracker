@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.jenil.expensetracker.domain.BudgetLevel
 import com.jenil.expensetracker.domain.Category
 import com.jenil.expensetracker.domain.ChartBucket
 import com.jenil.expensetracker.domain.ExpenseTransaction
@@ -70,6 +71,7 @@ fun ReportsScreen(
     listState: LazyListState,
     contentPadding: PaddingValues,
     scrollOffset: () -> Float,
+    monthlyBudgetPaise: Long? = null,
 ) {
     val colors = IrisTheme.colors
     val context = LocalContext.current
@@ -234,6 +236,24 @@ fun ReportsScreen(
                     style = IrisTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = comparisonColor,
                 )
+                val monthBudgetStatus = if (selectedType == ReportPeriodType.MONTH && monthlyBudgetPaise != null) {
+                    ReportsLogic.evaluateMonthlyBudget(report.totalSpentPaise, monthlyBudgetPaise)
+                } else {
+                    null
+                }
+                if (monthBudgetStatus != null) {
+                    Spacer(Modifier.height(6.dp))
+                    val statusColor = when (monthBudgetStatus.level) {
+                        BudgetLevel.OVER_LIMIT -> ExpenseSemanticColors.Spend
+                        BudgetLevel.NEAR_LIMIT -> ExpenseSemanticColors.Warning
+                        BudgetLevel.OK -> colors.contentSecondary
+                    }
+                    IrisText(
+                        text = monthBudgetStatus.summaryText,
+                        style = IrisTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
+                        color = statusColor,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
                 IrisDivider()
                 Spacer(Modifier.height(12.dp))

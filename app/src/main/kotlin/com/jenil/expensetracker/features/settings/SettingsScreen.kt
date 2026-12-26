@@ -19,9 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import com.jenil.expensetracker.BuildConfig
 import com.jenil.expensetracker.domain.AuthState
 import com.jenil.expensetracker.domain.DateFormatting
+import com.jenil.expensetracker.domain.MoneyRules
+import com.jenil.expensetracker.features.setup.sanitizeMoneyInput
 import com.jenil.expensetracker.ui.components.TabLargeTitle
 import com.jenil.expensetracker.ui.theme.ExpenseIcons
 import com.jenil.expensetracker.ui.theme.ExpenseSemanticColors
@@ -35,11 +39,14 @@ import dev.irisui.core.IrisText
 import dev.irisui.core.IrisTheme
 import dev.irisui.inputs.IrisSwitch
 import dev.irisui.popups.IrisDialog
+import dev.irisui.popups.IrisInputDialog
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private enum class ExportKind { CSV, PDF }
 
 private val timeDisplayFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 private val dateDisplayFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
@@ -57,6 +64,7 @@ fun SettingsScreen(
     reminderEnabled: Boolean,
     reminderHour: Int,
     reminderMinute: Int,
+    monthlyBudgetPaise: Long?,
     appLockEnabled: Boolean,
     settingsMessage: String?,
     isDeletingAll: Boolean,
@@ -67,9 +75,11 @@ fun SettingsScreen(
     onBackupNow: () -> Unit,
     onLogout: () -> Unit,
     onOpenCategories: () -> Unit,
+    onUpdateMonthlyBudget: (String) -> String?,
     onToggleReminder: (Boolean) -> Unit,
     onChangeReminderTime: (hour: Int, minute: Int) -> Unit,
     onExportCsv: (startDate: LocalDate, endDate: LocalDate) -> Unit,
+    onExportPdf: (startDate: LocalDate, endDate: LocalDate) -> Unit = { _, _ -> },
     onToggleAppLock: (Boolean) -> Unit,
     onConfirmDeleteAllData: () -> Unit,
 ) {
@@ -78,7 +88,10 @@ fun SettingsScreen(
     val today = remember { LocalDate.now(ZoneId.systemDefault()) }
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
+    var budgetInput by remember { mutableStateOf("") }
+    var budgetError by remember { mutableStateOf<String?>(null) }
+    var activeExportKind by remember { mutableStateOf<ExportKind?>(null) }
     var exportStart by remember { mutableStateOf(today.withDayOfMonth(1)) }
     var exportEnd by remember { mutableStateOf(today) }
 
@@ -220,6 +233,23 @@ fun SettingsScreen(
                 }
                 item {
                     IrisListItem(
+                        headline = "Monthly budget",
+                        value = monthlyBudgetPaise?.let { MoneyRules.formatInr(it) } ?: "Off",
+                        leading = { IrisListIcon(ExpenseIcons.Rupee, ExpenseSemanticColors.Income) },
+                        showChevron = true,
+                        onClick = {
+                            budgetInput = monthlyBudgetPaise?.let {
+                                val r = it / 100L
+                                val rem = it % 100L
+                                if (rem == 0L) r.toString() else "$r.${rem.toString().padStart(2, '0')}"
+                            }.orEmpty()
+                            budgetError = null
+                            showBudgetDialog = true
+                        },
+                    )
+                }
+                item {
+                    IrisListItem(
                         headline = "Daily reminder",
                         supporting = "Did you write today's spending?",
                         leading = { IrisListIcon(IrisIcons.Bell, ExpenseSemanticColors.Reminder) },
@@ -245,10 +275,19 @@ fun SettingsScreen(
                 item {
                     IrisListItem(
                         headline = "Export CSV",
-                        supporting = "Share entries for any date range",
+                        supporting = "Spreadsheet file for any date range",
                         leading = { IrisListIcon(ExpenseIcons.Export, ExpenseSemanticColors.Export) },
                         showChevron = true,
-                        onClick = { showExportDialog = true },
+                        onClick = { activeExportKind = ExportKind.CSV },
+                    )
+                }
+                item {
+                    IrisListItem(
+                        headline = "Export PDF statement",
+                        supporting = "Printable report ready to share",
+                        leading = { IrisListIcon(ExpenseIcons.Statement, ExpenseSemanticColors.Reports) },
+                        showChevron = true,
+                        onClick = { activeExportKind = ExportKind.PDF },
                     )
                 }
                 item {
@@ -325,16 +364,50 @@ fun SettingsScreen(
         },
     )
 
+    IrisInputDialog(
+        visible = showBudgetDialog,
+        onDismissRequest = { showBudgetDialog = false },
+        title = "Monthly budget",
+        message = budgetError ?: "Enter a monthly spending cap in ₹, or leave blank to turn it off.",
+        value = budgetInput,
+        onValueChange = {
+            budgetInput = sanitizeMoneyInput(it)
+            budgetError = null
+        },
+        placeholder = "e.g. 25000",
+        confirmText = "Save",
+        dismissText = "Cancel",
+        allowEmpty = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        onConfirm = { entered ->
+            val err = onUpdateMonthlyBudget(entered)
+            if (err != null) {
+                budgetError = err
+            } else {
+                showBudgetDialog = false
+            }
+        },
+    )
+
     IrisDialog(
-        visible = showExportDialog,
-        onDismissRequest = { showExportDialog = false },
-        title = "Export CSV",
-        message = "Choose the date range to export and open in a spreadsheet.",
+        visible = activeExportKind != null,
+        onDismissRequest = { activeExportKind = null },
+        title = if (activeExportKind == ExportKind.PDF) "Export PDF statement" else "Export CSV",
+        message = if (activeExportKind == ExportKind.PDF) {
+            "Choose the date range for your A4 PDF expense statement."
+        } else {
+            "Choose the date range to export and open in a spreadsheet."
+        },
         confirmText = "Export",
         dismissText = "Cancel",
         onConfirm = {
-            showExportDialog = false
-            onExportCsv(exportStart, exportEnd)
+            val kind = activeExportKind
+            activeExportKind = null
+            when (kind) {
+                ExportKind.CSV -> onExportCsv(exportStart, exportEnd)
+                ExportKind.PDF -> onExportPdf(exportStart, exportEnd)
+                null -> Unit
+            }
         },
         content = {
             Row(

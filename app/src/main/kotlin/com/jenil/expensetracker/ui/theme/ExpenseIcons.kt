@@ -237,4 +237,39 @@ object ExpenseIcons {
             moveTo(5f, 15.5f); lineTo(5f, 18.8f); lineTo(19f, 18.8f); lineTo(19f, 15.5f)
         }
     }
+
+    val EyeOpen: ImageVector by lazy {
+        expenseIcon("EyeOpen", strokeWidth = 1.8f) {
+            moveTo(2.5f, 12f)
+            curveTo(5f, 7.2f, 8.2f, 5.4f, 12f, 5.4f)
+            curveTo(15.8f, 5.4f, 19f, 7.2f, 21.5f, 12f)
+            curveTo(19f, 16.8f, 15.8f, 18.6f, 12f, 18.6f)
+            curveTo(8.2f, 18.6f, 5f, 16.8f, 2.5f, 12f)
+            close()
+            circle(12f, 12f, 2.6f)
+        }
+    }
+
+    val EyeOff: ImageVector by lazy {
+        expenseIcon("EyeOff", strokeWidth = 1.8f) {
+            moveTo(3.5f, 3.5f); lineTo(20.5f, 20.5f)
+            moveTo(10.2f, 5.7f)
+            curveTo(10.8f, 5.5f, 11.4f, 5.4f, 12f, 5.4f)
+            curveTo(15.8f, 5.4f, 19f, 7.2f, 21.5f, 12f)
+            curveTo(20.6f, 13.7f, 19.6f, 15f, 18.4f, 16.1f)
+            moveTo(6.2f, 7.6f)
+            curveTo(4.7f, 8.7f, 3.5f, 10.2f, 2.5f, 12f)
+            curveTo(5f, 16.8f, 8.2f, 18.6f, 12f, 18.6f)
+            curveTo(13.4f, 18.6f, 14.8f, 18.3f, 16f, 17.8f)
+        }
+    }
+
+    val Statement: ImageVector by lazy {
+        expenseIcon("Statement", strokeWidth = 1.85f) {
+            moveTo(6f, 3.8f); lineTo(14.5f, 3.8f); lineTo(18.5f, 7.8f); lineTo(18.5f, 20.2f); lineTo(6f, 20.2f); close()
+            moveTo(14.2f, 3.8f); lineTo(14.2f, 8f); lineTo(18.5f, 8f)
+            moveTo(9f, 12f); lineTo(15.5f, 12f)
+            moveTo(9f, 15.6f); lineTo(14f, 15.6f)
+        }
+    }
 }
